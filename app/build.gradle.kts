@@ -24,8 +24,8 @@ android {
         applicationId = "com.ioniq.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "1.0.0-beta.18"
+        versionCode = 19
+        versionName = "1.0.0-beta.19"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

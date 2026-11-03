@@ -278,6 +278,32 @@ class VehicleRepository private constructor(private val context: Context) {
 
             while (isActive && t.connectionState.value == ObdTransport.ConnectionState.CONNECTED) {
 
+                // Fast probe when not healthy: a full cycle against a car that
+                // isn't answering costs a ~5 s timeout per PID (the rapid list
+                // plus the extended UDS block adds up to minutes). Probe with
+                // one cheap PID first; only run the full cycle once the car
+                // actually answers.
+                if (_pollStatus.value != PollStatus.POLLING) {
+                    val probe = t.readPid(ObdPids.SOC_DISPLAY)
+                    val probeOk = probe != null &&
+                        !probe.contains("UNABLE", ignoreCase = true) &&
+                        !probe.contains("STOPPED", ignoreCase = true) &&
+                        !probe.contains("SEARCHING", ignoreCase = true) &&
+                        !probe.contains("NO DATA", ignoreCase = true) &&
+                        probe != "?"
+                    if (!probeOk) {
+                        consecutiveFailures++
+                        _pollFailCount.value = consecutiveFailures
+                        Timber.v("Probe still failing (attempt $consecutiveFailures) — waiting for vehicle")
+                        delay(
+                            if (_pollStatus.value == PollStatus.ECU_UNREACHABLE) ECU_UNREACHABLE_DELAY_MS
+                            else VEHICLE_OFF_DELAY_MS
+                        )
+                        continue
+                    }
+                    Timber.i("Probe succeeded — vehicle responsive, resuming full poll cycle")
+                }
+
                 try {
                     val now = Instant.now().toEpochMilli()
                     val soc = t.readPid(ObdPids.SOC_DISPLAY)?.let { ObdParser.parseSoc(it) }

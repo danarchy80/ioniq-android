@@ -119,6 +119,16 @@ object SupportEmailCollector {
             }
         }
 
+        // Full stack trace of the most recent crash (captured by CrashCapture
+        // before process death — logcat usually rotates this away before the
+        // user can send the report).
+        val lastCrash = com.ioniq.diag.CrashCapture.getLastCrash(context)
+        if (lastCrash != null) {
+            sb.appendSection("LAST CRASH") {
+                lastCrash.lineSequence().forEach { line(it, "") }
+            }
+        }
+
         sb.appendSection("LOGCAT (last 100 lines)") {
             try {
                 // logcat -d : dump and exit, :*:I  verbose filter, our app PID only

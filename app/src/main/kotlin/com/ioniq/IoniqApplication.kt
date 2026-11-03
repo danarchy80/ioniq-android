@@ -17,6 +17,9 @@ class IoniqApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // Capture uncaught exceptions FIRST — anything that crashes the
+        // process must leave a stack trace on disk before it dies.
+        com.ioniq.diag.CrashCapture.install(this)
         // Initialize log buffer with disk persistence BEFORE planting Timber
         LogBuffer.initialize(this)
         Timber.plant(LogBuffer.TimberTree())
