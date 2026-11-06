@@ -12,19 +12,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.ioniq.R
 
-// ─────────────────── Electric Telemetry System palette ───────────────────
+// ─────────────────── Cyan Kinetic M3 tonal palette ───────────────────
+// Material Design 3 dark color scheme derived from a cyan/teal seed.
+// Tonal surface architecture replaces the old navy cockpit palette.
 
-val IoniqBg = Color(0xFF0A1929)          // Deep obsidian navy canvas
-val IoniqSurface = Color(0xFF112240)     // Card / module fill
-val IoniqSurfaceHigh = Color(0xFF172A46) // Surface highlight / trough
-val IoniqBorder = Color(0xFF1D3557)      // Structural reticle / border
-val IoniqCyan = Color(0xFF00B4E6)        // Primary accent
-val IoniqEmerald = Color(0xFF10B981)     // Positive / healthy
-val IoniqAmber = Color(0xFFF59E0B)       // Warning / discharge
-val IoniqCrimson = Color(0xFFEF4444)     // Critical
-val IoniqTextHi = Color(0xFFF1F5F9)      // High-emphasis
-val IoniqTextMid = Color(0xFF94A3B8)     // Medium-emphasis
-val IoniqTextLow = Color(0xFF64748B)     // Low-emphasis
+val IoniqBg = Color(0xFF121414)              // surface / background
+val IoniqSurface = Color(0xFF1E2020)          // surfaceContainer
+val IoniqSurfaceHigh = Color(0xFF282A2A)      // surfaceContainerHigh
+val IoniqSurfaceHighest = Color(0xFF333535)   // surfaceContainerHighest
+val IoniqSurfaceLow = Color(0xFF1A1C1C)       // surfaceContainerLow
+val IoniqSurfaceLowest = Color(0xFF0D0F0F)   // surfaceContainerLowest
+val IoniqSurfaceBright = Color(0xFF383939)    // surfaceBright
+val IoniqBorder = Color(0xFF3D494B)           // outlineVariant
+val IoniqCyan = Color(0xFF6FECFE)             // primary
+val IoniqEmerald = Color(0xFF6CF3B1)          // tertiary (healthy / charging)
+val IoniqAmber = Color(0xFFFFD54F)            // warning
+val IoniqCrimson = Color(0xFFFFB4AB)          // error
+val IoniqTextHi = Color(0xFFE2E2E2)          // onSurface
+val IoniqTextMid = Color(0xFFBCC9CB)         // onSurfaceVariant
+val IoniqTextLow = Color(0xFF869395)         // outline
+
+// ── M3 role-specific vals (for non-composable contexts) ──
+val IoniqOnPrimary = Color(0xFF00363C)
+val IoniqPrimaryContainer = Color(0xFF4DD0E1)
+val IoniqOnPrimaryContainer = Color(0xFF00565F)
+val IoniqOnTertiary = Color(0xFF003822)
+val IoniqTertiaryContainer = Color(0xFF4CD696)
+val IoniqOnTertiaryContainer = Color(0xFF005938)
+val IoniqOutline = Color(0xFF869395)
+val IoniqSurfaceTint = Color(0xFF56D7E9)
+val IoniqOnError = Color(0xFF690005)
+val IoniqErrorContainer = Color(0xFF93000A)
+val IoniqOnErrorContainer = Color(0xFFFFDAD6)
+val IoniqInverseSurface = Color(0xFFE2E2E2)
+val IoniqInverseOnSurface = Color(0xFF2F3131)
+val IoniqInversePrimary = Color(0xFF006973)
 
 // ─────────────────── Fonts ───────────────────
 
@@ -100,22 +122,44 @@ private val IoniqTypography = Typography(
     ),
 )
 
-// Cockpit design system is dark-only (preserves dark adaptation in-cabin).
-private val CockpitColorScheme = darkColorScheme(
+// ─────────────────── Cyan Kinetic color scheme ───────────────────
+
+private val CyanKineticColorScheme = darkColorScheme(
     primary = IoniqCyan,
-    onPrimary = IoniqBg,
-    secondary = IoniqEmerald,
-    onSecondary = Color(0xFF003824),
-    tertiary = IoniqAmber,
+    onPrimary = IoniqOnPrimary,
+    primaryContainer = IoniqPrimaryContainer,
+    onPrimaryContainer = IoniqOnPrimaryContainer,
+    inversePrimary = IoniqInversePrimary,
+    secondary = Color(0xFFBDF4FF),
+    onSecondary = Color(0xFF00363D),
+    secondaryContainer = Color(0xFF00E3FD),
+    onSecondaryContainer = Color(0xFF00616D),
+    tertiary = IoniqEmerald,
+    onTertiary = IoniqOnTertiary,
+    tertiaryContainer = IoniqTertiaryContainer,
+    onTertiaryContainer = IoniqOnTertiaryContainer,
     error = IoniqCrimson,
+    onError = IoniqOnError,
+    errorContainer = IoniqErrorContainer,
+    onErrorContainer = IoniqOnErrorContainer,
     background = IoniqBg,
     onBackground = IoniqTextHi,
-    surface = IoniqSurface,
+    surface = IoniqBg,
     onSurface = IoniqTextHi,
-    surfaceVariant = IoniqSurfaceHigh,
+    surfaceVariant = IoniqSurfaceHighest,
     onSurfaceVariant = IoniqTextMid,
-    outline = IoniqBorder,
+    surfaceDim = IoniqBg,
+    surfaceBright = IoniqSurfaceBright,
+    surfaceContainerLowest = IoniqSurfaceLowest,
+    surfaceContainerLow = IoniqSurfaceLow,
+    surfaceContainer = IoniqSurface,
+    surfaceContainerHigh = IoniqSurfaceHigh,
+    surfaceContainerHighest = IoniqSurfaceHighest,
+    surfaceTint = IoniqSurfaceTint,
+    outline = IoniqOutline,
     outlineVariant = IoniqBorder,
+    inverseSurface = IoniqInverseSurface,
+    inverseOnSurface = IoniqInverseOnSurface,
 )
 
 @Composable
@@ -124,7 +168,7 @@ fun IoniqTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = CockpitColorScheme,
+        colorScheme = CyanKineticColorScheme,
         typography = IoniqTypography,
         content = content
     )

@@ -35,12 +35,13 @@ import com.ioniq.data.model.VehicleTelemetry
 import com.ioniq.data.repository.VehicleRepository
 import com.ioniq.ui.theme.IoniqBorder
 import com.ioniq.ui.theme.IoniqSurfaceHigh
+import com.ioniq.ui.theme.IoniqSurfaceHighest
 import com.ioniq.ui.theme.JetBrainsMono
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// ─────────────────────────── ConnectionStatusCard ───────────────────────────
+// ─────────────────── ConnectionStatusCard ───────────────────
 
 @Composable
 fun ConnectionStatusCard(
@@ -57,7 +58,7 @@ fun ConnectionStatusCard(
             ObdTransport.ConnectionState.DISCONNECTED -> "Disconnected" to ChipBad
         }
     }
-    IoniqCard(modifier = Modifier.fillMaxWidth()) {
+    IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusPill(
@@ -88,7 +89,7 @@ fun ConnectionStatusCard(
     }
 }
 
-// ─────────────────────────── PollStatus banner ───────────────────────────
+// ─────────────────── PollStatus banner ───────────────────
 
 @Composable
 fun PollStatusBanner(
@@ -116,7 +117,8 @@ fun PollStatusBanner(
     IoniqCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = IoniqSurfaceHigh,
-        borderColor = accent.copy(alpha = 0.4f)
+        borderColor = accent.copy(alpha = 0.4f),
+        cornerSize = 28.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -134,7 +136,7 @@ fun PollStatusBanner(
     }
 }
 
-// ─────────────────────────── TelemetryDashboard ───────────────────────────
+// ─────────────────── TelemetryDashboard ───────────────────
 
 @Composable
 fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
@@ -156,9 +158,9 @@ fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
-        // ── Hero: SOC ring + charging state ──
+        // ── Hero: SOC ring + charging state (28dp corners) ──
         item {
-            IoniqCard(modifier = Modifier.fillMaxWidth()) {
+            IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -309,7 +311,7 @@ fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
             }
         }
         item {
-            IoniqCard(modifier = Modifier.fillMaxWidth()) {
+            IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 20.dp) {
                 Column(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -362,7 +364,7 @@ fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
                 }
             }
             item {
-                IoniqCard(modifier = Modifier.fillMaxWidth()) {
+                IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 20.dp) {
                     Column(Modifier.fillMaxWidth()) {
                         CellHeatmap(cells = fullCells)
                     }
@@ -510,7 +512,7 @@ fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
             val charged = telemetry.cumulativeEnergyCharged
             val discharged = telemetry.cumulativeEnergyDischarged
             val scale = maxOf(charged ?: 0f, discharged ?: 0f, 1f)
-            IoniqCard(modifier = Modifier.fillMaxWidth()) {
+            IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 20.dp) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)

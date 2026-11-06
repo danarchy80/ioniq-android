@@ -35,7 +35,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,15 +43,17 @@ import com.ioniq.ui.VehicleViewModel
 import com.ioniq.ui.theme.IoniqBg
 import com.ioniq.ui.theme.IoniqCrimson
 import com.ioniq.ui.theme.IoniqSurfaceHigh
+import com.ioniq.ui.theme.IoniqSurfaceLow
 import com.ioniq.ui.theme.JetBrainsMono
 
-// ─────────────────────────── BluetoothSetupCard ───────────────────────────
+// ─────────────────── BluetoothSetupCard ───────────────────
 
 @Composable
 fun BluetoothSetupCard(onRequestPermissions: () -> Unit, context: android.content.Context) {
     IoniqCard(
         modifier = Modifier.fillMaxWidth(),
-        borderColor = ChipAccent.copy(alpha = 0.35f)
+        borderColor = ChipAccent.copy(alpha = 0.35f),
+        cornerSize = 28.dp
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -108,7 +109,7 @@ fun BluetoothSetupCard(onRequestPermissions: () -> Unit, context: android.conten
     }
 }
 
-// ─────────────────────────── PairedDevicesSection ───────────────────────────
+// ─────────────────── PairedDevicesSection ───────────────────
 
 @Composable
 fun PairedDevicesSection(viewModel: VehicleViewModel) {
@@ -140,7 +141,7 @@ fun PairedDevicesSection(viewModel: VehicleViewModel) {
 
         if (paired.isEmpty()) {
             Spacer(Modifier.height(12.dp))
-            IoniqCard(modifier = Modifier.fillMaxWidth()) {
+            IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 16.dp) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Info, contentDescription = null, tint = ChipAccent)
@@ -198,7 +199,8 @@ fun PairedDeviceListItem(device: BluetoothDevice, onConnect: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clickable(onClick = onConnect)
+            .clickable(onClick = onConnect),
+        cornerSize = 16.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -234,7 +236,7 @@ fun PairedDeviceListItem(device: BluetoothDevice, onConnect: () -> Unit) {
     }
 }
 
-// ─────────────────────────── ScannerSection ───────────────────────────
+// ─────────────────── ScannerSection ───────────────────
 
 @Composable
 fun ScannerSection(
@@ -243,8 +245,8 @@ fun ScannerSection(
     scanError: String?
 ) {
     Column {
-        // Radar hero
-        IoniqCard(modifier = Modifier.fillMaxWidth()) {
+        // Radar hero (28dp corners)
+        IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -277,7 +279,8 @@ fun ScannerSection(
             IoniqCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = IoniqSurfaceHigh,
-                borderColor = IoniqCrimson.copy(alpha = 0.4f)
+                borderColor = IoniqCrimson.copy(alpha = 0.4f),
+                cornerSize = 16.dp
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, contentDescription = null, tint = ChipBad)
@@ -312,7 +315,8 @@ fun DeviceListItem(device: BluetoothDevice, onConnect: () -> Unit) {
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clickable(onClick = onConnect),
-        borderColor = ChipAccent.copy(alpha = 0.25f)
+        borderColor = ChipAccent.copy(alpha = 0.25f),
+        cornerSize = 16.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(

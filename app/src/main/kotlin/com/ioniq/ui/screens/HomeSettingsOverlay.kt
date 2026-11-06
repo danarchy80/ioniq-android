@@ -29,14 +29,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ioniq.ui.theme.IoniqBg
+import com.ioniq.ui.theme.IoniqSurface
+import com.ioniq.ui.theme.IoniqSurfaceHigh
+import com.ioniq.ui.theme.IoniqSurfaceLowest
 
-// ─────────────────────────── Settings Overlay ───────────────────────────
+// ─────────────────── Settings Overlay ───────────────────
 
 @Composable
 fun SettingsOverlay(
@@ -47,8 +50,8 @@ fun SettingsOverlay(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF0D1117),
-        contentColor = Color.White
+        color = IoniqBg,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -62,25 +65,24 @@ fun SettingsOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Diagnostics",
-                    style = MaterialTheme.typography.titleLarge,
+                    "Settings",
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = Color.White
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            // ── Device summary card ──
-            Surface(
-                color = Color(0xFF1A2738),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            // ── Device summary card (M3 tonal, 28dp corners) ──
+            IoniqCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerSize = 28.dp
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -107,10 +109,10 @@ fun SettingsOverlay(
                 }
             }
 
-            // ── Recent log scrollable panel ──
+            // ── Recent log scrollable panel (recessed surfaceContainerLowest) ──
             Surface(
-                color = Color(0xFF111820),
-                shape = RoundedCornerShape(12.dp),
+                color = IoniqSurfaceLowest,
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 if (logLines.isEmpty()) {
@@ -127,7 +129,7 @@ fun SettingsOverlay(
                         items(logLines.reversed()) { line ->
                             Text(
                                 line,
-                                color = Color(0xFFB0BEC5),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -136,7 +138,7 @@ fun SettingsOverlay(
                 }
             }
 
-            // ── Action buttons ──
+            // ── Action buttons (pill-shaped) ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -153,7 +155,7 @@ fun SettingsOverlay(
                         } catch (_: Exception) {}
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(999.dp)
                 ) {
                     Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -165,7 +167,7 @@ fun SettingsOverlay(
                         com.ioniq.diag.SupportEmailSender.launch(context)
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(999.dp)
                 ) {
                     Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -187,7 +189,7 @@ private fun StatRow(label: String, value: String) {
     }
 }
 
-// ─────────────────────────── Support Email Button ───────────────────────────
+// ─────────────────── Support Email Button ───────────────────
 
 @Composable
 fun SupportEmailButton(telemetry: com.ioniq.data.model.VehicleTelemetry?) {
@@ -198,7 +200,7 @@ fun SupportEmailButton(telemetry: com.ioniq.data.model.VehicleTelemetry?) {
             com.ioniq.diag.SupportEmailSender.launch(context, telemetry)
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(999.dp)
     ) {
         Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))

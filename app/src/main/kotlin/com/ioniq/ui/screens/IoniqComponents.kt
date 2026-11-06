@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,12 +45,15 @@ import com.ioniq.ui.theme.IoniqBg
 import com.ioniq.ui.theme.IoniqBorder
 import com.ioniq.ui.theme.IoniqCyan
 import com.ioniq.ui.theme.IoniqSurface
+import com.ioniq.ui.theme.IoniqSurfaceHigh
+import com.ioniq.ui.theme.IoniqSurfaceHighest
 import com.ioniq.ui.theme.JetBrainsMono
 import kotlin.math.cos
 import kotlin.math.sin
 
-// ─────────────────────────── IoniqCard ───────────────────────────
-// Level-1 cockpit surface: #112240 fill, 1px #1D3557 stroke, 20dp corners.
+// ─────────────────── IoniqCard ───────────────────
+// M3 tonal surface card: surfaceContainer fill, outlineVariant border.
+// Hero cards use 28dp corners, standard cards 16dp, metric cards 16dp.
 
 @Composable
 fun IoniqCard(
@@ -60,18 +62,19 @@ fun IoniqCard(
         androidx.compose.foundation.layout.PaddingValues(16.dp),
     containerColor: Color = IoniqSurface,
     borderColor: Color = IoniqBorder,
+    cornerSize: androidx.compose.ui.unit.Dp = 20.dp,
     content: @Composable () -> Unit
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(cornerSize))
             .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(cornerSize))
             .padding(contentPadding)
     ) { content() }
 }
 
-// ─────────────────────────── Status pill ───────────────────────────
+// ─────────────────── Status pill (M3 chip) ───────────────────
 
 @Composable
 fun StatusPill(
@@ -124,7 +127,7 @@ fun StatusPill(
     }
 }
 
-// ─────────────────────────── Section header ───────────────────────────
+// ─────────────────── Section header ───────────────────
 
 @Composable
 fun SectionHeader(
@@ -150,8 +153,8 @@ fun SectionHeader(
     }
 }
 
-// ─────────────────────────── Metric tile ───────────────────────────
-// Label + big monospace value + accent bar along the base.
+// ─────────────────── Metric tile ───────────────────
+// M3 metric widget: 16dp corners, surfaceContainer fill, progress bar at base.
 
 @Composable
 fun MetricTile(
@@ -164,7 +167,8 @@ fun MetricTile(
 ) {
     IoniqCard(
         modifier = modifier,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+        cornerSize = 16.dp
     ) {
         Column {
             Text(
@@ -199,7 +203,7 @@ fun MetricTile(
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(IoniqBorder)
+                    .background(IoniqSurfaceHighest)
             ) {
                 Box(
                     Modifier
@@ -213,7 +217,7 @@ fun MetricTile(
     }
 }
 
-// ─────────────────────────── SOC ring gauge ───────────────────────────
+// ─────────────────── SOC ring gauge ───────────────────
 
 @Composable
 fun SocRing(
@@ -230,7 +234,7 @@ fun SocRing(
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             // Track
             drawCircle(
-                color = IoniqBorder,
+                color = IoniqSurfaceHighest,
                 radius = r,
                 center = center,
                 style = Stroke(width = stroke)
@@ -274,8 +278,7 @@ fun SocRing(
     }
 }
 
-// ─────────────────────────── Cell balance bar ───────────────────────────
-// Segmented equilibrium visualizer between min and max cell voltage.
+// ─────────────────── Cell balance bar ───────────────────
 
 @Composable
 fun CellBalanceBar(
@@ -306,7 +309,7 @@ fun CellBalanceBar(
     }
 }
 
-// ─────────────────────────── Radar scan visualizer ───────────────────────────
+// ─────────────────── Radar scan visualizer ───────────────────
 
 @Composable
 fun RadarSweep(
@@ -374,7 +377,7 @@ fun RadarSweep(
     }
 }
 
-// ─────────────────────────── Energy progress row ───────────────────────────
+// ─────────────────── Energy progress row ───────────────────
 
 @Composable
 fun EnergyRow(
@@ -404,7 +407,7 @@ fun EnergyRow(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(CircleShape)
-                .background(IoniqBorder)
+                .background(IoniqSurfaceHighest)
         ) {
             Box(
                 Modifier
@@ -417,7 +420,7 @@ fun EnergyRow(
     }
 }
 
-// ─────────────────────────── Tire tile (TPMS) ───────────────────────────
+// ─────────────────── Tire tile (TPMS) ───────────────────
 
 @Composable
 fun TireTile(
@@ -441,13 +444,11 @@ fun TireTile(
     )
 }
 
-// ─────────────────────────── Cell heatmap ───────────────────────────
-// Full-pack grid: one tile per cell, colored by absolute health, with the
-// weakest cell ringed in crimson and the strongest in cyan.
+// ─────────────────── Cell heatmap ───────────────────
 
 @Composable
 fun CellHeatmap(
-    cells: List<Int>,          // mV per cell
+    cells: List<Int>,
     modifier: Modifier = Modifier,
     columns: Int = 12
 ) {
@@ -504,7 +505,7 @@ fun CellHeatmap(
     }
 }
 
-// ─────────────────────────── Icon button pill (header gear) ───────────────────────────
+// ─────────────────── Icon button pill (header gear) ───────────────────
 
 @Composable
 fun IconPillButton(
@@ -515,7 +516,7 @@ fun IconPillButton(
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(IoniqSurface.copy(alpha = 0.8f))
+            .background(IoniqSurfaceHigh)
             .border(1.dp, IoniqBorder, CircleShape)
             .size(40.dp)
             .clickable(onClick = onClick),

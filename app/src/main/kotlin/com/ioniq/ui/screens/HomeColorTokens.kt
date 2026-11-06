@@ -9,18 +9,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ioniq.data.model.ChargingState
 
-// ─────────────────────────── Chip color tokens ───────────────────────────
+// ─────────────────── M3 tonal chip tokens ───────────────────
+// Remapped from the old cockpit palette to the Cyan Kinetic M3 scheme.
 
-internal val ChipBg = Color(0xFF112240)
-internal val ChipLabel = Color(0xFF94A3B8)
-internal val ChipValue = Color(0xFFF1F5F9)
-internal val ChipGood = Color(0xFF10B981)
-internal val ChipWarn = Color(0xFFF59E0B)
-internal val ChipBad = Color(0xFFEF4444)
-internal val ChipAccent = Color(0xFF00B4E6)
-internal val ChipNeutral = Color(0xFF64748B)
+internal val ChipBg = Color(0xFF1E2020)          // surfaceContainer
+internal val ChipLabel = Color(0xFFBCC9CB)        // onSurfaceVariant
+internal val ChipValue = Color(0xFFE2E2E2)       // onSurface
+internal val ChipGood = Color(0xFF6CF3B1)         // tertiary
+internal val ChipWarn = Color(0xFFFFD54F)        // warning
+internal val ChipBad = Color(0xFFFFB4AB)          // error
+internal val ChipAccent = Color(0xFF6FECFE)      // primary
+internal val ChipNeutral = Color(0xFF869395)     // outline
 
-// ─────────────────────────── Format helpers ───────────────────────────
+// ─────────────────── Format helpers ───────────────────
 
 internal fun fmtPct(v: Float?) = v?.let { String.format("%.1f%%", it) } ?: "—"
 internal fun fmtVolt(v: Float?) = v?.let { String.format("%.1f V", it) } ?: "—"
@@ -31,7 +32,7 @@ internal fun fmtMv(v: Int?) = v?.let { String.format("%d mV", it) } ?: "—"
 internal fun fmtKm(v: Float?) = v?.let { String.format("%.0f km", it) } ?: "—"
 internal fun fmtKwh(v: Float?) = v?.let { String.format("%.2f kWh", it) } ?: "—"
 
-// ─────────────────────────── Color helpers ───────────────────────────
+// ─────────────────── Color helpers ───────────────────
 
 internal fun socColor(soc: Float?): Color = when {
     soc == null -> ChipNeutral

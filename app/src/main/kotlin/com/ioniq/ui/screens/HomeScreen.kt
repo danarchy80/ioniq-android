@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,8 +42,9 @@ import com.ioniq.ble.ObdTransport
 import com.ioniq.data.repository.VehicleRepository
 import com.ioniq.ui.VehicleViewModel
 import com.ioniq.ui.theme.IoniqBg
-import com.ioniq.ui.theme.IoniqBorder
 import com.ioniq.ui.theme.IoniqCyan
+import com.ioniq.ui.theme.IoniqSurfaceHigh
+import com.ioniq.ui.theme.IoniqSurfaceHighest
 import com.ioniq.ui.theme.SpaceGrotesk
 import kotlinx.coroutines.flow.StateFlow
 
@@ -90,16 +90,16 @@ fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Ioniq Telemetry",
+                            "Ioniq 5",
                             fontFamily = SpaceGrotesk,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = ChipValue
+                            fontSize = 28.sp,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            "HYUNDAI IONIQ 5 · E-GMP 800V",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ChipNeutral
+                            "E-GMP 800V Electric",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (btReady) {
@@ -128,7 +128,7 @@ fun HomeScreen(
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = IoniqBg, tonalElevation = 0.dp) {
+            NavigationBar(containerColor = IoniqSurfaceHighest, tonalElevation = 0.dp) {
                 NavigationBarItem(
                     selected = tab == TAB_TELEMETRY,
                     onClick = { tab = TAB_TELEMETRY },
@@ -225,7 +225,7 @@ private fun TelemetryTab(
             }
         }
         else -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-            IoniqCard(modifier = Modifier.fillMaxWidth()) {
+            IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
