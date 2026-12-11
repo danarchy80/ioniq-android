@@ -133,6 +133,10 @@ object ObdPids {
     const val HDR_BODY = "ATSH770"
     const val HDR_ESC = "ATSH730"
 
+    // ELM327 receive-filter reset + UDS extended diagnostic session
+    const val FILTER_AUTO = "ATAR"
+    const val DIAG_SESSION_EXTENDED = "1003"
+
     // NOTE: parseStandardOBD() and parseSoc() were removed — they were dead code
     // (never called). All OBD parsing flows through ObdParser.parseResponse() /
     // ObdParser.parseSoc() which use safe mapNotNull + runCatching for hex parsing.

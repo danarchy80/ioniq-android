@@ -37,14 +37,17 @@ class MainActivity : ComponentActivity() {
     // Expose permission state to Compose
     private val _bluetoothReady = MutableStateFlow(false)
     val bluetoothReady: StateFlow<Boolean> = _bluetoothReady.asStateFlow()
+    private var askedNotificationPermission = false
 
-    // Permission launcher (Android 12+ needs BLUETOOTH_SCAN + BLUETOOTH_CONNECT)
+    // Permission launcher (Android 12+ needs BLUETOOTH_SCAN + BLUETOOTH_CONNECT;
+    // Android 13+ also requests POST_NOTIFICATIONS, though declining notifications
+    // must not block Bluetooth connectivity).
     private val blePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val allGranted = results.values.all { it }
-        Timber.i("BLE permissions result: $allGranted — $results")
-        if (allGranted) {
+        val btGranted = hasRequiredBlePermissions()
+        Timber.i("BLE permissions result: btGranted=$btGranted — $results")
+        if (btGranted) {
             checkBluetoothEnabled()
         } else {
             _bluetoothReady.value = false
@@ -77,8 +80,9 @@ class MainActivity : ComponentActivity() {
                 // Observe connection state so we can start/stop the foreground service
                 val connState by viewModel.connectionState.collectAsStateWithLifecycle()
                 val isInitialState by viewModel.isInitialState.collectAsStateWithLifecycle()
-                LaunchedEffect(connState, isInitialState) {
-                    Timber.i("Connection state changed to $connState (initial=$isInitialState)")
+                val isReconnecting by viewModel.isReconnecting.collectAsStateWithLifecycle()
+                LaunchedEffect(connState, isInitialState, isReconnecting) {
+                    Timber.i("Connection state changed to $connState (initial=$isInitialState, reconnecting=$isReconnecting)")
                     if (connState == ObdTransport.ConnectionState.CONNECTED) {
                         // Start foreground service to keep poll running while backgrounded
                         Timber.i("Starting VehicleMonitorService (foreground)")
@@ -90,8 +94,9 @@ class MainActivity : ComponentActivity() {
                         }
                     } else if ((connState == ObdTransport.ConnectionState.DISCONNECTED ||
                                 connState == ObdTransport.ConnectionState.DISCONNECTING) &&
+                               !isReconnecting &&
                                !isInitialState) {
-                        // Stop service on a *real* disconnect, not the initial idle state
+                        // Stop service only on a terminal disconnect (never mid-auto-reconnect)
                         Timber.i("Stopping VehicleMonitorService")
                         stopService(Intent(this@MainActivity, VehicleMonitorService::class.java))
                     }
@@ -122,37 +127,48 @@ class MainActivity : ComponentActivity() {
         requestBlePermissions()
     }
 
+    private fun requiredBlePermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_CONNECT
+            )
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+
+    private fun hasRequiredBlePermissions(): Boolean =
+        requiredBlePermissions().all {
+            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }
+
     fun requestBlePermissions() {
         Timber.i("requestBlePermissions called, SDK=${Build.VERSION.SDK_INT}")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Android 12+ requires runtime BLE permissions
-            val perms = arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            )
-
-            val needsRequest = perms.any {
-                Timber.d("Checking permission $it: ${checkSelfPermission(it)}")
-                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        val requiredBt = requiredBlePermissions()
+        val missingBt = requiredBt.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        val shouldAskNotif = !askedNotificationPermission &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val requestList = buildList {
+            addAll(missingBt)
+            if (shouldAskNotif) {
+                askedNotificationPermission = true
+                add(Manifest.permission.POST_NOTIFICATIONS)
             }
+        }
 
-            Timber.i("Checking if permissions needed: $needsRequest")
-            if (needsRequest) {
-                Timber.i("Launching permission request for: ${perms.joinToString()}")
-                blePermissionLauncher.launch(perms)
-            } else {
-                Timber.i("All permissions already granted")
-                checkBluetoothEnabled()
-            }
+        if (missingBt.isNotEmpty()) {
+            Timber.i("Launching permission request for: ${requestList.joinToString()}")
+            blePermissionLauncher.launch(requestList.toTypedArray())
         } else {
-            // Pre-Android 12: only location needed
-            Timber.i("Pre-Android 12 path")
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                blePermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
-            } else {
-                checkBluetoothEnabled()
+            // Required BT permissions are already granted; prompt for notifications once if needed
+            // only when user explicitly tapped Grant or on first launch without blocking BT readiness.
+            if (requestList.isNotEmpty()) {
+                blePermissionLauncher.launch(requestList.toTypedArray())
             }
+            checkBluetoothEnabled()
         }
     }
 

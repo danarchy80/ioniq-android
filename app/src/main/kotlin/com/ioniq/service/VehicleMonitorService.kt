@@ -1,7 +1,6 @@
 package com.ioniq.service
 
 import android.app.*
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -9,6 +8,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.ioniq.R
 import com.ioniq.ble.ObdTransport
+import com.ioniq.data.model.VehicleTelemetry
 import com.ioniq.data.repository.VehicleRepository
 import com.ioniq.ui.MainActivity
 import kotlinx.coroutines.*
@@ -17,17 +17,12 @@ import timber.log.Timber
 
 /**
  * Foreground Service that keeps the telemetry pipeline alive when the app is
- * backgrounded. It does NOT own the connection itself — VehicleRepository
- * (singleton) does. This service simply:
+ * backgrounded.
  *
- *   1. Promotes the process to "foreground" so Android won't kill it.
- *   2. Updates the notification with connection status.
- *   3. Listens for reconnect/disconnect actions from the notification.
- *
- * Lifecycle:
- *  - Started by MainActivity when connectionState becomes CONNECTED
- *  - Stopped by MainActivity (or self-stops) when connection stays down
- *    with no lastDevice address
+ * Uses a single deduplicated state collector ([monitorJob]) across repeated
+ * [onStartCommand] deliveries, surfaces live SOC / kW / sleep status in the
+ * ongoing notification, and stays alive across auto-reconnect backoffs instead
+ * of stopping prematurely on transient link drops.
  */
 class VehicleMonitorService : Service() {
 
@@ -37,25 +32,60 @@ class VehicleMonitorService : Service() {
 
         const val ACTION_DISCONNECT = "com.ioniq.action.DISCONNECT"
         const val ACTION_RECONNECT  = "com.ioniq.action.RECONNECT"
+
+        internal fun formatNotificationText(
+            state: ObdTransport.ConnectionState,
+            isReconnecting: Boolean,
+            reconnectAttempt: Int,
+            pollStatus: VehicleRepository.PollStatus,
+            telemetry: VehicleTelemetry?
+        ): String = when {
+            isReconnecting ->
+                "Reconnecting ($reconnectAttempt/${ObdTransport.MAX_RECONNECT_ATTEMPTS})…"
+            state == ObdTransport.ConnectionState.CONNECTED -> {
+                when (pollStatus) {
+                    VehicleRepository.PollStatus.VEHICLE_OFF ->
+                        buildString {
+                            append("Vehicle asleep")
+                            telemetry?.soc?.let { append(" · Last %.0f%% SOC".format(it)) }
+                        }
+                    VehicleRepository.PollStatus.ECU_UNREACHABLE ->
+                        "Adapter connected · Waiting for ECU…"
+                    VehicleRepository.PollStatus.POLLING -> {
+                        val parts = mutableListOf<String>()
+                        telemetry?.soc?.let { parts += "%.0f%% SOC".format(it) }
+                        telemetry?.chargePower?.let { kw ->
+                            if (kotlin.math.abs(kw) >= 0.2f) parts += "%.1f kW".format(kw)
+                        }
+                        if (parts.isEmpty()) "Connected — monitoring telemetry"
+                        else "Live · ${parts.joinToString(" · ")}"
+                    }
+                }
+            }
+            state == ObdTransport.ConnectionState.CONNECTING -> "Connecting to adapter…"
+            state == ObdTransport.ConnectionState.DISCONNECTING -> "Disconnecting…"
+            else -> "Disconnected"
+        }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var repo: VehicleRepository
+    private var monitorJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         Timber.i("VehicleMonitorService created")
         createNotificationChannel()
-        repo = VehicleRepository.getInstance(this).also { Timber.i("Using singleton repo inside service") }
+        repo = VehicleRepository.getInstance(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DISCONNECT -> {
                 Timber.i("Service received DISCONNECT action")
-                serviceScope.launch {
-                    try { repo.disconnect() } catch (e: Exception) { Timber.e(e, "disconnect() failed") }
-                }
+                monitorJob?.cancel()
+                monitorJob = null
+                try { repo.disconnect() } catch (e: Exception) { Timber.e(e, "disconnect() failed") }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -68,46 +98,69 @@ class VehicleMonitorService : Service() {
             }
         }
 
-        // Start as foreground service with explicit type (required on Android 14+, targetSdk 34+)
+        val initialText = formatNotificationText(
+            state = repo.connectionState.value,
+            isReconnecting = repo.isReconnecting.value,
+            reconnectAttempt = repo.reconnectAttempts.value,
+            pollStatus = repo.pollStatus.value,
+            telemetry = repo.vehicleState.value
+        )
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, buildNotification("Connected — monitoring"),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(initialText),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
         } else {
-            startForeground(NOTIFICATION_ID, buildNotification("Connected — monitoring"))
+            startForeground(NOTIFICATION_ID, buildNotification(initialText))
         }
 
-        // Monitor repo's connection state to drive the notification label.
-        // Auto-stop ourselves if the repo is DISCONNECTED with no last device address.
-        serviceScope.launch {
-            var consecutiveDisconnected = 0
-            repo.connectionState
-                .collect { state ->
-                    val msg = when (state) {
-                        ObdTransport.ConnectionState.CONNECTED    -> "Connected — monitoring telemetry"
-                        ObdTransport.ConnectionState.CONNECTING   -> "Connecting..."
-                        ObdTransport.ConnectionState.DISCONNECTING -> "Disconnecting..."
-                        ObdTransport.ConnectionState.DISCONNECTED -> "Disconnected"
-                    }
-                    updateNotification(msg)
-
-                    if (state == ObdTransport.ConnectionState.DISCONNECTED ||
-                        state == ObdTransport.ConnectionState.DISCONNECTING) {
-                        consecutiveDisconnected++
-                        // After two consecutive disconnected samples with no last device address, give up
-                        if (consecutiveDisconnected >= 2) {
-                            Timber.i("Repo parked DISCONNECTED with no address, stopping service")
-                            delay(1_500)
-                            stopForeground(STOP_FOREGROUND_REMOVE)
-                            stopSelf()
-                        }
-                    } else {
-                        consecutiveDisconnected = 0
-                    }
-                }
-        }
-
+        ensureStateMonitorStarted()
         return START_STICKY
+    }
+
+    private fun ensureStateMonitorStarted() {
+        if (monitorJob?.isActive == true) return
+        monitorJob = serviceScope.launch {
+            var lastNotificationText = ""
+            var stopWatcherJob: Job? = null
+
+            combine(
+                repo.connectionState,
+                repo.isReconnecting,
+                repo.reconnectAttempts,
+                repo.pollStatus,
+                repo.vehicleState
+            ) { state, reconnecting, attempt, poll, telemetry ->
+                val text = formatNotificationText(state, reconnecting, attempt, poll, telemetry)
+                Triple(state, reconnecting, text)
+            }.collect { (state, reconnecting, text) ->
+                if (text != lastNotificationText) {
+                    lastNotificationText = text
+                    updateNotification(text)
+                }
+
+                val trulyIdle = state == ObdTransport.ConnectionState.DISCONNECTED && !reconnecting
+                if (trulyIdle) {
+                    if (stopWatcherJob?.isActive != true) {
+                        stopWatcherJob = launch {
+                            delay(2_500L)
+                            if (repo.connectionState.value == ObdTransport.ConnectionState.DISCONNECTED &&
+                                !repo.isReconnecting.value
+                            ) {
+                                Timber.i("Connection idle & auto-reconnect finished — stopping foreground service")
+                                stopForeground(STOP_FOREGROUND_REMOVE)
+                                stopSelf()
+                            }
+                        }
+                    }
+                } else {
+                    stopWatcherJob?.cancel()
+                    stopWatcherJob = null
+                }
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -115,7 +168,7 @@ class VehicleMonitorService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         Timber.i("VehicleMonitorService destroyed")
-        // Do NOT destroy the repo — it's a singleton shared with the Activity
+        monitorJob?.cancel()
         serviceScope.cancel()
     }
 
@@ -128,7 +181,7 @@ class VehicleMonitorService : Service() {
                 "Vehicle Monitor",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Persistent BLE connection to OBD-II adapter"
+                description = "Persistent Bluetooth connection to OBD-II adapter"
                 setShowBadge(false)
             }
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -161,6 +214,7 @@ class VehicleMonitorService : Service() {
             .addAction(R.drawable.ic_notification, "Reconnect", reconnectIntent)
             .addAction(R.drawable.ic_notification, "Disconnect", disconnectIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()

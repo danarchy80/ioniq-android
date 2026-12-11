@@ -314,14 +314,18 @@ fun CellBalanceBar(
 @Composable
 fun RadarSweep(
     modifier: Modifier = Modifier,
-    size: Int = 220
+    size: Int = 220,
+    active: Boolean = true
 ) {
-    val transition = rememberInfiniteTransition(label = "radar")
-    val angle by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
-        label = "sweep"
-    )
+    val angle = if (active) {
+        val transition = rememberInfiniteTransition(label = "radar")
+        val animated by transition.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+            label = "sweep"
+        )
+        animated
+    } else 0f
     // Blip positions (angle°, radius fraction)
     val blips = listOf(35f to 0.62f, 140f to 0.45f, 250f to 0.75f, 310f to 0.35f)
 
@@ -343,36 +347,38 @@ fun RadarSweep(
             drawLine(IoniqBorder.copy(alpha = 0.6f), Offset(c.x - rMax, c.y), Offset(c.x + rMax, c.y), 1f)
             drawLine(IoniqBorder.copy(alpha = 0.6f), Offset(c.x, c.y - rMax), Offset(c.x, c.y + rMax), 1f)
 
-            // Rotating sweep beam
-            rotate(degrees = angle, pivot = c) {
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        0.0f to IoniqCyan.copy(alpha = 0.0f),
-                        0.85f to IoniqCyan.copy(alpha = 0.0f),
-                        1.0f to IoniqCyan.copy(alpha = 0.55f)
-                    ),
-                    startAngle = -60f,
-                    sweepAngle = 60f,
-                    useCenter = true
-                )
-                drawLine(
-                    color = IoniqCyan.copy(alpha = 0.9f),
-                    start = c,
-                    end = Offset(c.x + rMax, c.y),
-                    strokeWidth = 2.5f
-                )
-            }
+            if (active) {
+                // Rotating sweep beam
+                rotate(degrees = angle, pivot = c) {
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            0.0f to IoniqCyan.copy(alpha = 0.0f),
+                            0.85f to IoniqCyan.copy(alpha = 0.0f),
+                            1.0f to IoniqCyan.copy(alpha = 0.55f)
+                        ),
+                        startAngle = -60f,
+                        sweepAngle = 60f,
+                        useCenter = true
+                    )
+                    drawLine(
+                        color = IoniqCyan.copy(alpha = 0.9f),
+                        start = c,
+                        end = Offset(c.x + rMax, c.y),
+                        strokeWidth = 2.5f
+                    )
+                }
 
-            // Detected blips
-            blips.forEach { (aDeg, rFrac) ->
-                val rad = Math.toRadians(aDeg.toDouble()).toFloat()
-                val p = Offset(c.x + rMax * rFrac * cos(rad), c.y + rMax * rFrac * sin(rad))
-                drawCircle(IoniqCyan.copy(alpha = 0.35f), radius = 10f, center = p)
-                drawCircle(IoniqCyan, radius = 4f, center = p)
+                // Detected blips
+                blips.forEach { (aDeg, rFrac) ->
+                    val rad = Math.toRadians(aDeg.toDouble()).toFloat()
+                    val p = Offset(c.x + rMax * rFrac * cos(rad), c.y + rMax * rFrac * sin(rad))
+                    drawCircle(IoniqCyan.copy(alpha = 0.35f), radius = 10f, center = p)
+                    drawCircle(IoniqCyan, radius = 4f, center = p)
+                }
             }
             // Hub
-            drawCircle(IoniqCyan.copy(alpha = 0.25f), radius = 14f, center = c)
-            drawCircle(IoniqCyan, radius = 6f, center = c)
+            drawCircle(IoniqCyan.copy(alpha = if (active) 0.25f else 0.15f), radius = 14f, center = c)
+            drawCircle(IoniqCyan.copy(alpha = if (active) 1f else 0.55f), radius = 6f, center = c)
         }
     }
 }

@@ -20,11 +20,8 @@ object ObdParser {
     )
 
     fun parseResponse(pid: String, raw: String): PidResponse {
-        val cleaned = cleanResponse(raw)
-        if (isError(cleaned)) return PidResponse(pid, raw, error = cleaned)
-        val pidHex = pid.replace(" ", "").uppercase()
-        val dataPart = stripEcho(cleaned, pidHex)
-        val hexBytes = toIntList(dataPart)
+        val hexBytes = UdsFrameParser.extractObdPayload(raw, pid)
+            ?: return PidResponse(pid, raw, error = raw.trim())
         val value = parsePidValue(pid, hexBytes)
         return PidResponse(pid, raw, value = value)
     }
@@ -32,44 +29,37 @@ object ObdParser {
     // ---- Public parse methods (nullable-safe) ----
 
     fun parseSoc(raw: String?): Float? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "220105"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "220105") ?: return null
         return twoByteTenth(bytes, 0)
     }
 
     fun parseBatteryVoltage(raw: String?): Float? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "22010C"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "22010C") ?: return null
         return twoByteTenth(bytes, 0)
     }
 
     fun parseBatteryCurrent(raw: String?): Float? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "22010D"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "22010D") ?: return null
         return twoByteSignedTenth(bytes, 0)
     }
 
     fun parseBatteryTemp(raw: String?): List<Float> {
-        if (isBad(raw)) return emptyList()
-        val bytes = toIntList(extractData(raw!!, "220110"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "220110") ?: return emptyList()
         return bytes.map { (it - 40).toFloat() }
     }
 
     fun parseInletTemp(raw: String?): Float? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "220112"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "220112") ?: return null
         return bytes.firstOrNull()?.let { it - 40f }
     }
 
     fun parseAmbientTemp(raw: String?): Float? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "220113"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "220113") ?: return null
         return bytes.firstOrNull()?.let { it - 40f }
     }
 
     fun parseChargingState(raw: String?): ChargingState {
-        if (isBad(raw)) return ChargingState.NOT_CHARGING
-        val bytes = toIntList(extractData(raw!!, "220111"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "220111") ?: return ChargingState.NOT_CHARGING
         return when (bytes.firstOrNull()) {
             1 -> ChargingState.CHARGING_AC
             2 -> ChargingState.CHARGING_DC
@@ -79,19 +69,12 @@ object ObdParser {
     }
 
     fun parseCumulativeEnergy(raw: String?): Float? {
-        if (isBad(raw)) return null
-        val cleaned = cleanResponse(raw!!)
-        // Strip service+PID header (e.g. "62B00A " or "62B00B ")
-        val hex = cleaned.replace(Regex("^[0-9A-Fa-f]{4,6}\\s*"), "")
-        val bytes = toIntList(hex)
+        val bytes = UdsFrameParser.extractUdsPayload(raw) ?: return null
         return twoByteTenth(bytes, 0)
     }
 
     fun parseCellVoltages(timestamp: Long, telemetryId: Long, raw: String?): List<CellReading> {
-        if (isBad(raw)) return emptyList()
-        val cleaned = cleanResponse(raw!!)
-        val hex = cleaned.replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        val bytes = toIntList(hex)
+        val bytes = UdsFrameParser.extractUdsPayload(raw) ?: return emptyList()
         return bytes.chunked(2).mapIndexedNotNull { index, pair ->
             if (pair.size < 2) return@mapIndexedNotNull null
             val voltage = ((pair[0] shl 8) or pair[1]).toFloat()
@@ -100,15 +83,13 @@ object ObdParser {
     }
 
     fun parseCellVoltageMin(raw: String?): Int? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "22010E"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "22010E") ?: return null
         if (bytes.size < 2) return null
         return (bytes[0] shl 8) or bytes[1]
     }
 
     fun parseCellVoltageMax(raw: String?): Int? {
-        if (isBad(raw)) return null
-        val bytes = toIntList(extractData(raw!!, "22010F"))
+        val bytes = UdsFrameParser.extractObdPayload(raw, "22010F") ?: return null
         if (bytes.size < 2) return null
         return (bytes[0] shl 8) or bytes[1]
     }
@@ -121,11 +102,7 @@ object ObdParser {
      * Returns cell voltages in mV (zero/absent cells dropped).
      */
     fun parseCellBlock(raw: String?): List<Int> {
-        if (isBad(raw)) return emptyList()
-        val cleaned = cleanResponse(raw!!)
-        // Strip service+DID header (62 01 02 = 3 bytes)
-        val hex = cleaned.replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        val bytes = toIntList(hex)
+        val bytes = udsData(raw) ?: return emptyList()
         return bytes.drop(1).take(32)
             .map { it * 20 }            // byte/50 volts → mV = byte*20
             .filter { it > 0 }
@@ -139,15 +116,12 @@ object ObdParser {
     )
 
     /**
-     * 12V aux battery block (DID E011, hdr 7E5).
-     * Data offsets (after 62 E0 11): current @15 (s16/100), SOC @17 (u8),
+     * 12V aux battery block (DID E011 / E101, hdr 7E5).
+     * Data offsets (after 62 <DID>): current @15 (s16/100), SOC @17 (u8),
      * voltage @18 (u16/1000), temp @20 (u16/2 − 40).
      */
     fun parseAuxBattery(raw: String?): AuxBattery? {
-        if (isBad(raw)) return null
-        val cleaned = cleanResponse(raw!!)
-        val hex = cleaned.replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        val d = toIntList(hex)
+        val d = udsData(raw) ?: return null
         if (d.size < 22) return null
         val curRaw = (d[15] shl 8) or d[16]
         val cur = (if (curRaw > 32767) curRaw - 65536 else curRaw) / 100f
@@ -168,10 +142,7 @@ object ObdParser {
      * Pressure psi = byte/5; temp °C = byte − 40.
      */
     fun parseTpms(raw: String?): Tpms? {
-        if (isBad(raw)) return null
-        val cleaned = cleanResponse(raw!!)
-        val hex = cleaned.replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        val d = toIntList(hex)
+        val d = udsData(raw, expectedDid = 0xC00B) ?: return null
         if (d.size < 15) return null
         return Tpms(
             flPsi = d[1] / 5f,  flTemp = d[2] - 40f,
@@ -191,7 +162,7 @@ object ObdParser {
 
     /** E001: OBC DC voltage @data16 (/10), current @data18 (/10), est. power @data25 (*10 W, signed). */
     fun parseChargeController(raw: String?): ChargeSession? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xE001) ?: return null
         if (d.size < 27) return null
         val estRaw = (d[25] shl 8) or d[26]
         val estSigned = if (estRaw > 32767) estRaw - 65536 else estRaw
@@ -211,7 +182,7 @@ object ObdParser {
 
     /** E002: EVSE max V @data6 (/10), max A @data8 (/10), delivered kWh @data20 (/100), max W @data22 (*10). */
     fun parseEvseInfo(raw: String?): EvseInfo? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xE002) ?: return null
         if (d.size < 24) return null
         return EvseInfo(
             maxVoltage = ((d[6] shl 8) or d[7]) / 10f,
@@ -230,7 +201,7 @@ object ObdParser {
 
     /** E003: BMS target V @data21 (/10), target A @data23 (/10), AC time @data39, DC time @data41 (min). */
     fun parseChargeTargets(raw: String?): ChargeTargets? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xE003) ?: return null
         if (d.size < 43) return null
         return ChargeTargets(
             hvTargetVoltage = ((d[21] shl 8) or d[22]) / 10f,
@@ -242,11 +213,11 @@ object ObdParser {
 
     // ---- Battery health / lifetime DIDs (0101, 0111 — hdr 7E4) ----
 
-    /** 0101 @7E4: HV isolation resistance @data54 (u16, kΩ). */
+    /** 0101 @7E4: HV isolation resistance @data57 (u16, kΩ — matches BmsParsers.parseMain). */
     fun parseIsolationResistance(raw: String?): Int? {
-        val d = udsData(raw) ?: return null
-        if (d.size < 56) return null
-        return (d[54] shl 8) or d[55]
+        val d = udsData(raw, expectedDid = 0x0101) ?: return null
+        if (d.size < 59) return null
+        return (d[57] shl 8) or d[58]
     }
 
     data class LifetimeCharging(
@@ -256,7 +227,7 @@ object ObdParser {
 
     /** 0111 @7E4: AC count @data1, DC count @data5, AC kWh @data9, DC kWh @data13 (all u32). */
     fun parseLifetimeCharging(raw: String?): LifetimeCharging? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0111) ?: return null
         if (d.size < 17) return null
         fun u32(i: Int) = ((d[i].toLong() shl 24) or (d[i + 1].toLong() shl 16) or
             (d[i + 2].toLong() shl 8) or d[i + 3].toLong())
@@ -271,66 +242,14 @@ object ObdParser {
      * header, decodes payload bytes as ASCII, keeps only alphanumerics.
      */
     fun extractVin(raw: String?): String? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xF190) ?: return null
         val s = d.map { it.toChar() }.joinToString("").filter { it in 'A'..'Z' || it in '0'..'9' }
         return s.takeIf { it.isNotEmpty() }
     }
 
     /** Strip the 62 <DID hi> <DID lo> header, returning the payload bytes. */
-    private fun udsData(raw: String?): List<Int>? {
-        if (isBad(raw)) return null
-        val hex = cleanResponse(raw!!).replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        return toIntList(hex)
-    }
-
-    // ---- Private helpers ----
-
-    private fun isBad(raw: String?): Boolean {
-        if (raw.isNullOrBlank()) return true
-        val trimmed = raw.trim()
-        // Well-known ELM327 error strings — these must never reach the parsers
-        val errorStrings = arrayOf(
-            "SEARCHING", "BUS INIT", "BUS ERROR", "UNABLE TO CONNECT",
-            "NO DATA", "?", "ERROR", "STOPPED"
-        )
-        if (errorStrings.any { trimmed.uppercase().contains(it) }) return true
-        // Reject responses that carry no hex bytes at all (pure textual noise)
-        if (!containsHexBytes(cleanResponse(raw))) return true
-        return false
-    }
-
-    private fun cleanResponse(raw: String): String =
-        raw.trim().replace("\r", " ").replace("\n", " ")
-            .replace(">", "").replace(Regex("\\d+:"), "").trim()
-
-    private fun isError(cleaned: String): Boolean {
-        val upper = cleaned.uppercase()
-        val errorStrings = arrayOf(
-            "SEARCHING", "BUS INIT", "BUS ERROR", "UNABLE TO CONNECT",
-            "NO DATA", "?", "ERROR", "STOPPED"
-        )
-        if (errorStrings.any { upper.contains(it) }) return true
-        if (!containsHexBytes(cleaned)) return true
-        return false
-    }
-
-    /** True if the string contains at least one pair of hex digits (a byte). */
-    private fun containsHexBytes(s: String): Boolean =
-        Regex("[0-9A-Fa-f]{2}").containsMatchIn(s.replace(" ", ""))
-
-    private fun stripEcho(cleaned: String, pidHex: String): String =
-        if (cleaned.uppercase().startsWith(pidHex)) cleaned.substring(pidHex.length).trim() else cleaned
-
-    private fun extractData(raw: String, pid: String): String {
-        val cleaned = cleanResponse(raw)
-        if (isError(cleaned)) return ""
-        val pidHex = pid.replace(" ", "").uppercase()
-        return stripEcho(cleaned, pidHex)
-    }
-
-    /** Convert hex string to List<Int> (each byte 0..255) */
-    private fun toIntList(hex: String): List<Int> =
-        hex.replace(" ", "").chunked(2).mapNotNull { runCatching { it.toInt(16) }.getOrNull() }
+    private fun udsData(raw: String?, expectedDid: Int? = null): List<Int>? =
+        UdsFrameParser.extractUdsPayload(raw, expectedDid)
 
     private fun parsePidValue(pid: String, bytes: List<Int>): Float? = when (pid.uppercase()) {
         "010D" -> bytes.getOrNull(0)?.toFloat()

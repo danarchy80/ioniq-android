@@ -28,7 +28,7 @@ object VehicleParsers {
     )
 
     fun parseVcu(raw: String?): VcuStatus? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 16) {
             Timber.d("VCU response too short: %d bytes", d.size)
             return null
@@ -60,7 +60,7 @@ object VehicleParsers {
     )
 
     fun parseMotor(raw: String?): MotorData? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 12) {
             Timber.d("Motor response too short: %d bytes", d.size)
             return null
@@ -95,7 +95,7 @@ object VehicleParsers {
     )
 
     fun parseHvac(raw: String?): HvacData? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0100) ?: return null
         if (d.size < 30) {
             Timber.d("HVAC response too short: %d bytes", d.size)
             return null
@@ -123,23 +123,34 @@ object VehicleParsers {
     data class ClusterData(
         val displaySpeedKmh: Float?,    // bytes 1-2 ÷ 100
         val displayedSoc: Float?,       // byte 5 ÷ 2
-        val odometerKm: Long?,          // bytes 6-8 (u24)
-        val odometerMiles: Long?,       // bytes 9-11 (u24)
-        val rangeKm: Int?               // bytes 10-11 (u16) — overlaps odometer-miles field
+        val odometerKm: Long?,          // bytes 6-8 (u24 km, or converted from miles on US clusters)
+        val odometerMiles: Long?,       // bytes 9-11 (u24 miles when metric slot is 0)
+        val rangeKm: Int?               // bytes 12-13 when present, or bytes 10-11 only when metric slot is populated and sane
     )
 
     fun parseCluster(raw: String?): ClusterData? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xB002) ?: return null
         if (d.size < 12) {
             Timber.d("Cluster response too short: %d bytes", d.size)
             return null
         }
+        val rawKm = getUint24(d, 6).takeIf { it in 1L..2_000_000L }
+        val rawMilesSlot = getUint24(d, 9)
+        // On US/imperial clusters rawKm is 0 and bytes 9-11 hold odometerMiles;
+        // do not reinterpret odometerMiles' low 16 bits as rangeKm!
+        val miles = if (rawKm == null && rawMilesSlot in 1L..1_500_000L) rawMilesSlot else null
+        val effectiveOdoKm = rawKm ?: miles?.let { kotlin.math.round(it * 1.609344).toLong() }
+        val rangeCandidate = when {
+            d.size >= 14 -> getUint16(d, 12).takeIf { it in 1..1200 }
+            rawKm != null -> getUint16(d, 10).takeIf { it in 1..1200 }
+            else -> null
+        }
         return ClusterData(
             displaySpeedKmh = getUint16(d, 1) / 100f,
             displayedSoc = d[5] / 2f,
-            odometerKm = getUint24(d, 6),
-            odometerMiles = getUint24(d, 9),
-            rangeKm = getUint16(d, 10)
+            odometerKm = effectiveOdoKm,
+            odometerMiles = miles,
+            rangeKm = rangeCandidate
         )
     }
 
@@ -153,7 +164,7 @@ object VehicleParsers {
     )
 
     fun parseClusterTrips(raw: String?): ClusterTrips? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xB00C) ?: return null
         if (d.size < 12) {
             Timber.d("Cluster trips response too short: %d bytes", d.size)
             return null
@@ -178,7 +189,7 @@ object VehicleParsers {
     )
 
     fun parseDoors(raw: String?): DoorState? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xBC03) ?: return null
         if (d.size < 6) {
             Timber.d("Doors response too short: %d bytes", d.size)
             return null
@@ -204,7 +215,7 @@ object VehicleParsers {
     )
 
     fun parseLights(raw: String?): LightState? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0xBC06) ?: return null
         if (d.size < 8) {
             Timber.d("Lights response too short: %d bytes", d.size)
             return null
@@ -212,7 +223,7 @@ object VehicleParsers {
         return LightState(
             brakeOn = d[4] != 0,
             headlampOn = d[6] bit 5,
-            fogOn = d[6] bit 5,   // per spec: byte 6 bit5 = headlamp, bit5 = fog
+            fogOn = d[6] bit 2,
             highBeamOn = (d[7] and 0x03) != 0
         )
     }
@@ -230,7 +241,7 @@ object VehicleParsers {
     )
 
     fun parseEsc(raw: String?): EscData? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 18) {
             Timber.d("ESC response too short: %d bytes", d.size)
             return null
@@ -278,28 +289,6 @@ object VehicleParsers {
         (if (bytes[i] > 127) bytes[i] - 256 else bytes[i]).toFloat()
 
     /** Strip the `62 <DID hi> <DID lo>` header, returning payload bytes. */
-    private fun udsData(raw: String?): List<Int>? {
-        if (isBad(raw)) return null
-        val hex = cleanResponse(raw!!).replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        return toIntList(hex)
-    }
-
-    private fun isBad(raw: String?): Boolean {
-        if (raw.isNullOrBlank()) return true
-        val trimmed = raw.trim()
-        val errorStrings = arrayOf(
-            "SEARCHING", "BUS INIT", "BUS ERROR", "UNABLE TO CONNECT",
-            "NO DATA", "?", "ERROR", "STOPPED"
-        )
-        if (errorStrings.any { trimmed.uppercase().contains(it) }) return true
-        if (!Regex("[0-9A-Fa-f]{2}").containsMatchIn(cleanResponse(raw).replace(" ", ""))) return true
-        return false
-    }
-
-    private fun cleanResponse(raw: String): String =
-        raw.trim().replace("\r", " ").replace("\n", " ")
-            .replace(">", "").replace(Regex("\\d+:"), "").trim()
-
-    private fun toIntList(hex: String): List<Int> =
-        hex.replace(" ", "").chunked(2).mapNotNull { runCatching { it.toInt(16) }.getOrNull() }
+    private fun udsData(raw: String?, expectedDid: Int? = null): List<Int>? =
+        UdsFrameParser.extractUdsPayload(raw, expectedDid)
 }

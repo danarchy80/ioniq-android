@@ -1,0 +1,550 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "e6898cbe52d3de5ae643921dd0200c0c",
+    "entities": [
+      {
+        "tableName": "telemetry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, `soc` REAL, `soh` REAL, `batteryVoltage` REAL, `batteryCurrent` REAL, `batteryTempMin` REAL, `batteryTempMax` REAL, `inletTemp` REAL, `ambientTemp` REAL, `cellVoltageMin` INTEGER, `cellVoltageMax` INTEGER, `odometer` REAL, `chargingState` TEXT NOT NULL, `chargePower` REAL, `cumulativeEnergyCharged` REAL, `cumulativeEnergyDischarged` REAL, `auxBatteryVoltage` REAL, `auxBatteryCurrent` REAL, `auxBatterySoc` REAL, `auxBatteryTemp` REAL, `tpmsFlPsi` REAL, `tpmsFrPsi` REAL, `tpmsRlPsi` REAL, `tpmsRrPsi` REAL, `tpmsFlTemp` REAL, `tpmsFrTemp` REAL, `tpmsRlTemp` REAL, `tpmsRrTemp` REAL, `cellVoltagesCsv` TEXT, `evseMaxVoltage` REAL, `evseMaxCurrent` REAL, `evseMaxPowerKw` REAL, `evseSessionEnergyKwh` REAL, `bmsTargetVoltage` REAL, `bmsTargetCurrent` REAL, `chargeTimeRemainingMin` INTEGER, `acChargeCount` INTEGER, `dcChargeCount` INTEGER, `acChargeEnergyKwh` INTEGER, `dcChargeEnergyKwh` INTEGER, `isolationResistanceKohm` INTEGER, `bmsSoc` REAL, `bmsCurrent` REAL, `bmsVoltage` REAL, `maxChargePowerKw` REAL, `maxDischargePowerKw` REAL, `remainingEnergyKwh` REAL, `heaterStatus` INTEGER, `heaterPowerKw` REAL, `thermalMode` INTEGER, `vcuSpeed` REAL, `vcuGear` INTEGER, `vcuReady` INTEGER, `vcuTorqueOutput` REAL, `vcuMotorRpm` INTEGER, `motorStatorTemp` REAL, `motorInverterTemp` REAL, `motorDcLinkVoltage` REAL, `motorDcLinkCurrent` REAL, `hvacCabinTemp` REAL, `hvacOutsideTemp` REAL, `hvacCompressorSpeed` INTEGER, `hvacCoolantIn` REAL, `hvacCoolantOut` REAL, `clusterDisplaySpeed` REAL, `clusterRange` INTEGER, `tripADistance` REAL, `tripBDistance` REAL, `doorDriverOpen` INTEGER, `doorPassengerOpen` INTEGER, `doorRearLeftOpen` INTEGER, `doorRearRightOpen` INTEGER, `hoodOpen` INTEGER, `tailgateOpen` INTEGER, `usableCapacityKwh` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "soc",
+            "columnName": "soc",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "soh",
+            "columnName": "soh",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "batteryVoltage",
+            "columnName": "batteryVoltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "batteryCurrent",
+            "columnName": "batteryCurrent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "batteryTempMin",
+            "columnName": "batteryTempMin",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "batteryTempMax",
+            "columnName": "batteryTempMax",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "inletTemp",
+            "columnName": "inletTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ambientTemp",
+            "columnName": "ambientTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "cellVoltageMin",
+            "columnName": "cellVoltageMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "cellVoltageMax",
+            "columnName": "cellVoltageMax",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "odometer",
+            "columnName": "odometer",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "chargingState",
+            "columnName": "chargingState",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chargePower",
+            "columnName": "chargePower",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "cumulativeEnergyCharged",
+            "columnName": "cumulativeEnergyCharged",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "cumulativeEnergyDischarged",
+            "columnName": "cumulativeEnergyDischarged",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "auxBatteryVoltage",
+            "columnName": "auxBatteryVoltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "auxBatteryCurrent",
+            "columnName": "auxBatteryCurrent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "auxBatterySoc",
+            "columnName": "auxBatterySoc",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "auxBatteryTemp",
+            "columnName": "auxBatteryTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsFlPsi",
+            "columnName": "tpmsFlPsi",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsFrPsi",
+            "columnName": "tpmsFrPsi",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsRlPsi",
+            "columnName": "tpmsRlPsi",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsRrPsi",
+            "columnName": "tpmsRrPsi",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsFlTemp",
+            "columnName": "tpmsFlTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsFrTemp",
+            "columnName": "tpmsFrTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsRlTemp",
+            "columnName": "tpmsRlTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tpmsRrTemp",
+            "columnName": "tpmsRrTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "cellVoltagesCsv",
+            "columnName": "cellVoltagesCsv",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "evseMaxVoltage",
+            "columnName": "evseMaxVoltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "evseMaxCurrent",
+            "columnName": "evseMaxCurrent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "evseMaxPowerKw",
+            "columnName": "evseMaxPowerKw",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "evseSessionEnergyKwh",
+            "columnName": "evseSessionEnergyKwh",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bmsTargetVoltage",
+            "columnName": "bmsTargetVoltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bmsTargetCurrent",
+            "columnName": "bmsTargetCurrent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "chargeTimeRemainingMin",
+            "columnName": "chargeTimeRemainingMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "acChargeCount",
+            "columnName": "acChargeCount",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "dcChargeCount",
+            "columnName": "dcChargeCount",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "acChargeEnergyKwh",
+            "columnName": "acChargeEnergyKwh",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "dcChargeEnergyKwh",
+            "columnName": "dcChargeEnergyKwh",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isolationResistanceKohm",
+            "columnName": "isolationResistanceKohm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bmsSoc",
+            "columnName": "bmsSoc",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bmsCurrent",
+            "columnName": "bmsCurrent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bmsVoltage",
+            "columnName": "bmsVoltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxChargePowerKw",
+            "columnName": "maxChargePowerKw",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxDischargePowerKw",
+            "columnName": "maxDischargePowerKw",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "remainingEnergyKwh",
+            "columnName": "remainingEnergyKwh",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "heaterStatus",
+            "columnName": "heaterStatus",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "heaterPowerKw",
+            "columnName": "heaterPowerKw",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "thermalMode",
+            "columnName": "thermalMode",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "vcuSpeed",
+            "columnName": "vcuSpeed",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "vcuGear",
+            "columnName": "vcuGear",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "vcuReady",
+            "columnName": "vcuReady",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "vcuTorqueOutput",
+            "columnName": "vcuTorqueOutput",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "vcuMotorRpm",
+            "columnName": "vcuMotorRpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "motorStatorTemp",
+            "columnName": "motorStatorTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "motorInverterTemp",
+            "columnName": "motorInverterTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "motorDcLinkVoltage",
+            "columnName": "motorDcLinkVoltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "motorDcLinkCurrent",
+            "columnName": "motorDcLinkCurrent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hvacCabinTemp",
+            "columnName": "hvacCabinTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hvacOutsideTemp",
+            "columnName": "hvacOutsideTemp",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hvacCompressorSpeed",
+            "columnName": "hvacCompressorSpeed",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hvacCoolantIn",
+            "columnName": "hvacCoolantIn",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hvacCoolantOut",
+            "columnName": "hvacCoolantOut",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "clusterDisplaySpeed",
+            "columnName": "clusterDisplaySpeed",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "clusterRange",
+            "columnName": "clusterRange",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tripADistance",
+            "columnName": "tripADistance",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tripBDistance",
+            "columnName": "tripBDistance",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "doorDriverOpen",
+            "columnName": "doorDriverOpen",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "doorPassengerOpen",
+            "columnName": "doorPassengerOpen",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "doorRearLeftOpen",
+            "columnName": "doorRearLeftOpen",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "doorRearRightOpen",
+            "columnName": "doorRearRightOpen",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hoodOpen",
+            "columnName": "hoodOpen",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tailgateOpen",
+            "columnName": "tailgateOpen",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "usableCapacityKwh",
+            "columnName": "usableCapacityKwh",
+            "affinity": "REAL",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "cell_readings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `telemetryId` INTEGER NOT NULL, `cellIndex` INTEGER NOT NULL, `voltage` REAL NOT NULL, `temperature` REAL, FOREIGN KEY(`telemetryId`) REFERENCES `telemetry`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "telemetryId",
+            "columnName": "telemetryId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cellIndex",
+            "columnName": "cellIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voltage",
+            "columnName": "voltage",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "temperature",
+            "columnName": "temperature",
+            "affinity": "REAL",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cell_readings_telemetryId",
+            "unique": false,
+            "columnNames": [
+              "telemetryId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cell_readings_telemetryId` ON `${TABLE_NAME}` (`telemetryId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "telemetry",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "telemetryId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e6898cbe52d3de5ae643921dd0200c0c')"
+    ]
+  }
+}

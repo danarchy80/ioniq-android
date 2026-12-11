@@ -1,7 +1,7 @@
 package com.ioniq
 
 import android.app.Application
-import androidx.work.Configuration
+import com.ioniq.diag.CrashCapture
 import com.ioniq.diag.LogBuffer
 import timber.log.Timber
 
@@ -9,18 +9,15 @@ import timber.log.Timber
  * Ioniq Application
  *
  * Initializes:
- * - Log buffer with disk persistence (survives crashes — previous run logs recoverable)
- * - Timber logging (includes ring-buffer capture for support emails)
- * - Custom WorkManager configuration
+ * - Uncaught crash trace capture to disk
+ * - Size-capped disk-backed ring-buffer logging
+ * - Timber logging
  */
-class IoniqApplication : Application(), Configuration.Provider {
+class IoniqApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Capture uncaught exceptions FIRST — anything that crashes the
-        // process must leave a stack trace on disk before it dies.
-        com.ioniq.diag.CrashCapture.install(this)
-        // Initialize log buffer with disk persistence BEFORE planting Timber
+        CrashCapture.install(this)
         LogBuffer.initialize(this)
         Timber.plant(LogBuffer.TimberTree())
         if (BuildConfig.DEBUG) {
@@ -28,11 +25,4 @@ class IoniqApplication : Application(), Configuration.Provider {
         }
         Timber.i("Ioniq application started")
     }
-
-    override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder()
-            .setMinimumLoggingLevel(
-                if (BuildConfig.DEBUG) android.util.Log.DEBUG else android.util.Log.WARN
-            )
-            .build()
 }

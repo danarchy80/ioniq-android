@@ -6,8 +6,9 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,8 +17,8 @@ import timber.log.Timber
 /**
  * BLE Scanner — discovers nearby ELM327 OBD-II adapters.
  *
- * Exposes a StateFlow<List<BluetoothDevice>> so the UI can observe
- * discovered devices reactively.
+ * Exposes reactive [scanResults], [isScanningState], and [scanError] flows so the UI
+ * accurately reflects active scanning vs idle/finished states.
  */
 class BleScanner(private val context: Context) {
 
@@ -27,13 +28,18 @@ class BleScanner(private val context: Context) {
     private val _scanError = MutableStateFlow<String?>(null)
     val scanError: StateFlow<String?> = _scanError.asStateFlow()
 
-    @Volatile private var isScanning = false
+    private val _isScanning = MutableStateFlow(false)
+    val isScanningState: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val autoStopRunnable = Runnable { stopScan() }
+
     private var scanCallback: android.bluetooth.le.ScanCallback? = null
     private var scanScanner: android.bluetooth.le.BluetoothLeScanner? = null
 
     @SuppressLint("MissingPermission")
     fun startScan() {
-        if (isScanning) return
+        if (_isScanning.value) return
 
         // Guard: check permissions
         if (!hasBlePermissions()) {
@@ -64,7 +70,8 @@ class BleScanner(private val context: Context) {
             return
         }
 
-        isScanning = true
+        mainHandler.removeCallbacks(autoStopRunnable)
+        _isScanning.value = true
         _scanError.value = null
         _scanResults.value = emptyList()
 
@@ -84,7 +91,8 @@ class BleScanner(private val context: Context) {
 
             override fun onScanFailed(errorCode: Int) {
                 Timber.e("BLE scan failed: errorCode=$errorCode")
-                isScanning = false
+                mainHandler.removeCallbacks(autoStopRunnable)
+                _isScanning.value = false
                 _scanError.value = when (errorCode) {
                     SCAN_FAILED_ALREADY_STARTED -> "Scan already running"
                     SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "App registration failed"
@@ -101,25 +109,24 @@ class BleScanner(private val context: Context) {
             scanScanner = scanner
             Timber.i("BLE scan started...")
 
-            // Auto-stop after 15 seconds
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                stopScan()
-            }, 15_000L)
+            // Auto-stop after 15 seconds (cancelled on manual stopScan)
+            mainHandler.postDelayed(autoStopRunnable, 15_000L)
         } catch (e: SecurityException) {
             Timber.e(e, "SecurityException during scan")
             _scanError.value = "Permission denied during scan"
-            isScanning = false
+            _isScanning.value = false
         } catch (e: Exception) {
             Timber.e(e, "Unexpected error during scan")
             _scanError.value = "Scan failed: ${e.message}"
-            isScanning = false
+            _isScanning.value = false
         }
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
-        if (!isScanning) return
-        isScanning = false
+        mainHandler.removeCallbacks(autoStopRunnable)
+        if (!_isScanning.value) return
+        _isScanning.value = false
         try {
             scanScanner?.stopScan(scanCallback)
         } catch (e: Exception) {

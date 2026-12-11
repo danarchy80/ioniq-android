@@ -242,6 +242,7 @@ fun PairedDeviceListItem(device: BluetoothDevice, onConnect: () -> Unit) {
 fun ScannerSection(
     viewModel: VehicleViewModel,
     devices: List<BluetoothDevice>,
+    isScanning: Boolean,
     scanError: String?
 ) {
     Column {
@@ -251,24 +252,41 @@ fun ScannerSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                RadarSweep(size = 200)
+                RadarSweep(size = 200, active = isScanning)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (devices.isEmpty()) "SCANNING FOR OBD-II ADAPTERS…" else "SCAN COMPLETE",
+                    when {
+                        isScanning -> "SCANNING FOR OBD-II ADAPTERS…"
+                        devices.isNotEmpty() -> "${devices.size} BLE ADAPTER(S) FOUND"
+                        else -> "READY TO SCAN"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = ChipLabel,
                     letterSpacing = 2.sp
                 )
                 Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = { viewModel.startScan() },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ChipAccent, contentColor = IoniqBg)
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Scan for OBD-II Adapters", fontWeight = FontWeight.Bold)
+                if (isScanning) {
+                    OutlinedButton(
+                        onClick = { viewModel.stopScan() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text("Stop Scan", fontWeight = FontWeight.Bold, color = ChipWarn)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            viewModel.clearScanError()
+                            viewModel.startScan()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ChipAccent, contentColor = IoniqBg)
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Scan for OBD-II Adapters", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -276,18 +294,7 @@ fun ScannerSection(
         // Error banner
         if (scanError != null) {
             Spacer(Modifier.height(12.dp))
-            IoniqCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = IoniqSurfaceHigh,
-                borderColor = IoniqCrimson.copy(alpha = 0.4f),
-                cornerSize = 16.dp
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = ChipBad)
-                    Spacer(Modifier.width(8.dp))
-                    Text(scanError, style = MaterialTheme.typography.bodySmall, color = ChipBad)
-                }
-            }
+            ErrorBannerCard(message = scanError, onDismiss = { viewModel.clearScanError() })
         }
 
         // Device list
@@ -304,6 +311,34 @@ fun ScannerSection(
             devices.forEach { device ->
                 DeviceListItem(device) { viewModel.connect(device) }
             }
+        }
+    }
+}
+
+@Composable
+fun ErrorBannerCard(message: String, onDismiss: () -> Unit) {
+    IoniqCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = IoniqSurfaceHigh,
+        borderColor = IoniqCrimson.copy(alpha = 0.4f),
+        cornerSize = 16.dp
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Warning, contentDescription = null, tint = ChipBad)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = ChipBad,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "DISMISS",
+                style = MaterialTheme.typography.labelSmall,
+                color = ChipLabel,
+                modifier = Modifier.clickable(onClick = onDismiss)
+            )
         }
     }
 }

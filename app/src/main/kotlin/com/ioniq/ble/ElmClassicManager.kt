@@ -46,9 +46,6 @@ class ElmClassicManager(context: Context) : ObdTransport {
     private var targetDevice: BluetoothDevice? = null
     private var reconnectJob: Job? = null
     private var connectionJob: Job? = null
-    private val maxReconnectAttempts = ObdTransport.MAX_RECONNECT_ATTEMPTS
-    private val baseDelayMs = 2000L
-    private val maxDelayMs = 30_000L
 
     // ---- Socket / streams ----
     private var socket: BluetoothSocket? = null
@@ -369,6 +366,9 @@ class ElmClassicManager(context: Context) : ObdTransport {
         Timber.w("Classic BT disconnect: $reason")
         running = false
         cleanupSocket()
+        if (autoReconnectEnabled && targetDevice != null) {
+            _isReconnecting.value = true
+        }
         _connectionState.value = ConnectionState.DISCONNECTED
         if (autoReconnectEnabled) startAutoReconnect()
     }
@@ -404,17 +404,13 @@ class ElmClassicManager(context: Context) : ObdTransport {
         reconnectJob?.cancel()
         if (!autoReconnectEnabled || targetDevice == null) return
 
+        _isReconnecting.value = true
         reconnectJob = managerScope.launch {
-            _isReconnecting.value = true
-            Timber.i("Classic auto-reconnect loop started (max $maxReconnectAttempts)")
+            Timber.i("Classic auto-reconnect loop started (max ${ReconnectPolicy.attempts.size})")
 
-            var attempt = 0
-            while (attempt < maxReconnectAttempts && autoReconnectEnabled) {
-                attempt++
+            for ((attempt, delayMs) in ReconnectPolicy.attempts) {
+                if (!autoReconnectEnabled) break
                 _reconnectCount.value = attempt
-
-                val delayMs = (baseDelayMs * (1L shl (attempt - 1).coerceAtMost(5)))
-                    .coerceAtMost(maxDelayMs)
                 Timber.d("Reconnect attempt $attempt in ${delayMs}ms")
                 delay(delayMs)
 
@@ -436,7 +432,7 @@ class ElmClassicManager(context: Context) : ObdTransport {
             }
 
             _isReconnecting.value = false
-            Timber.e("Classic auto-reconnect exhausted ($maxReconnectAttempts attempts)")
+            Timber.e("Classic auto-reconnect exhausted (${ReconnectPolicy.attempts.size} attempts)")
         }
     }
 

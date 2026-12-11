@@ -12,7 +12,7 @@ import com.ioniq.data.model.VehicleTelemetry
 @Database(
     entities = [VehicleTelemetry::class, CellReading::class],
     version = 6,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class IoniqDatabase : RoomDatabase() {
 
@@ -53,7 +53,7 @@ abstract class IoniqDatabase : RoomDatabase() {
                     context.applicationContext,
                     IoniqDatabase::class.java,
                     "ioniq.db"
-                ).fallbackToDestructiveMigration()
+                ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
                  .addMigrations(MIGRATION_5_6)
                  .build()
                  .also { INSTANCE = it }

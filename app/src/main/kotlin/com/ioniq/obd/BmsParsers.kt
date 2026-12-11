@@ -1,6 +1,8 @@
 package com.ioniq.obd
 
+import com.ioniq.data.model.ChargingState
 import timber.log.Timber
+import kotlin.math.abs
 
 /**
  * Parsers for the Battery Management System ECUs (hdr 7E4 → rx 7EC).
@@ -10,6 +12,11 @@ import timber.log.Timber
  * are big-endian unless noted.
  */
 object BmsParsers {
+
+    // BMS 220101 statusFlags (payload byte 9) bit definitions (Hyundai E-GMP):
+    private const val FLAG_CHARGING_ACTIVE = 0x80
+    private const val FLAG_DC_PLUGGED = 0x40
+    private const val FLAG_AC_PLUGGED = 0x20
 
     // ---- BMS Main (DID 0101 @ 7E4) ----
 
@@ -41,7 +48,7 @@ object BmsParsers {
 
     /** DID 0101 @ 7E4 — main battery block. */
     fun parseMain(raw: String?): BmsMain? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 59) {
             Timber.d("BMS main response too short: %d bytes", d.size)
             return null
@@ -80,7 +87,7 @@ object BmsParsers {
         val moduleTempC: Float?,            // byte 9 (signed)
         val availableChargePowerKw: Float?, // bytes 10-11 ÷ 10
         val maxChargePowerKw: Float?,       // bytes 16-17 ÷ 100
-        val highTempMinutes: Int?,          // bytes 17-18 window (u16)
+        val highTempMinutes: Int?,          // bytes 20-21 (u16, non-overlapping)
         val maxDischargePowerKw: Float?,    // bytes 18-19 ÷ 100
         val heaterTempC: Float?,            // byte 23 (signed)
         val soh: Float?,                    // bytes 25-26 ÷ 10 (%)
@@ -95,7 +102,7 @@ object BmsParsers {
 
     /** DID 0105 @ 7E4 — battery status / power limits / thermal management. */
     fun parseStatus(raw: String?): BmsStatus? {
-        val d = udsData(raw) ?: return null
+        val d = udsData(raw, expectedDid = 0x0105) ?: return null
         if (d.size < 45) {
             Timber.d("BMS status response too short: %d bytes", d.size)
             return null
@@ -104,7 +111,7 @@ object BmsParsers {
             moduleTempC = getSignedByte(d, 9),
             availableChargePowerKw = getUint16(d, 10) / 10f,
             maxChargePowerKw = getUint16(d, 16) / 100f,
-            highTempMinutes = getUint16(d, 17),
+            highTempMinutes = getUint16(d, 20),
             maxDischargePowerKw = getUint16(d, 18) / 100f,
             heaterTempC = getSignedByte(d, 23),
             soh = getUint16(d, 25) / 10f,
@@ -116,6 +123,43 @@ object BmsParsers {
             fanStatus = d[43],
             fanSpeed = d[44]
         )
+    }
+
+    /**
+     * Net pack power in kW derived from BMS voltage × current.
+     * Positive when energy flows INTO the pack (charging / regen),
+     * negative when discharging. Normalized so tiny values don't render "-0.0".
+     */
+    fun computeBatteryPowerKw(main: BmsMain?): Float? {
+        val v = main?.voltageV ?: return null
+        val a = main.currentA ?: return null
+        val kw = -(v * a) / 1000f
+        return if (abs(kw) < 0.05f) 0f else kw
+    }
+
+    /**
+     * Derive [ChargingState] from E-GMP BMS `220101` status flags (`byte 9`)
+     * and signed battery current.
+     */
+    fun deriveChargingState(main: BmsMain?, status: BmsStatus? = null): ChargingState {
+        if (main == null) return ChargingState.NOT_CHARGING
+        val flags = main.statusFlags ?: 0
+        val chargingBit = (flags and FLAG_CHARGING_ACTIVE) != 0
+        val dcBit = (flags and FLAG_DC_PLUGGED) != 0
+        val acBit = (flags and FLAG_AC_PLUGGED) != 0
+        val powerKw = computeBatteryPowerKw(main) ?: 0f
+
+        return when {
+            chargingBit && dcBit -> ChargingState.CHARGING_DC
+            chargingBit && acBit -> ChargingState.CHARGING_AC
+            chargingBit -> if (powerKw > 20f) ChargingState.CHARGING_DC else ChargingState.CHARGING_AC
+            (dcBit || acBit) && powerKw > 1.0f -> if (dcBit) ChargingState.CHARGING_DC else ChargingState.CHARGING_AC
+            (dcBit || acBit) -> {
+                val soc = status?.displayedSoc ?: main.socBms ?: 0f
+                if (soc >= 49.5f) ChargingState.CHARGING_COMPLETE else ChargingState.NOT_CHARGING
+            }
+            else -> ChargingState.NOT_CHARGING
+        }
     }
 
     // ---- Shared byte helpers (payload-relative, big-endian) ----
@@ -140,28 +184,6 @@ object BmsParsers {
         (if (bytes[i] > 127) bytes[i] - 256 else bytes[i]).toFloat()
 
     /** Strip the `62 <DID hi> <DID lo>` header, returning payload bytes. */
-    internal fun udsData(raw: String?): List<Int>? {
-        if (isBad(raw)) return null
-        val hex = cleanResponse(raw!!).replace(Regex("^[0-9A-Fa-f]{6}\\s*"), "")
-        return toIntList(hex)
-    }
-
-    private fun isBad(raw: String?): Boolean {
-        if (raw.isNullOrBlank()) return true
-        val trimmed = raw.trim()
-        val errorStrings = arrayOf(
-            "SEARCHING", "BUS INIT", "BUS ERROR", "UNABLE TO CONNECT",
-            "NO DATA", "?", "ERROR", "STOPPED"
-        )
-        if (errorStrings.any { trimmed.uppercase().contains(it) }) return true
-        if (!Regex("[0-9A-Fa-f]{2}").containsMatchIn(cleanResponse(raw).replace(" ", ""))) return true
-        return false
-    }
-
-    private fun cleanResponse(raw: String): String =
-        raw.trim().replace("\r", " ").replace("\n", " ")
-            .replace(">", "").replace(Regex("\\d+:"), "").trim()
-
-    private fun toIntList(hex: String): List<Int> =
-        hex.replace(" ", "").chunked(2).mapNotNull { runCatching { it.toInt(16) }.getOrNull() }
+    internal fun udsData(raw: String?, expectedDid: Int? = null): List<Int>? =
+        UdsFrameParser.extractUdsPayload(raw, expectedDid)
 }

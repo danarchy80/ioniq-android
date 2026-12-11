@@ -62,9 +62,13 @@ fun HomeScreen(
 ) {
     var tab by remember { mutableIntStateOf(TAB_TELEMETRY) }
     val scanResults by viewModel.scanResults.collectAsState()
+    val isScanning by viewModel.isScanning.collectAsState()
     val connectionState by viewModel.connectionState.collectAsState()
     val isReconnecting by viewModel.isReconnecting.collectAsState()
     val reconnectAttempts by viewModel.reconnectAttempts.collectAsState()
+    val connectionError by viewModel.connectionError.collectAsState()
+    val connectedTransportName by viewModel.connectedTransportName.collectAsState()
+    val hasLastDevice by viewModel.hasLastDevice.collectAsState()
     val vehicleState by viewModel.vehicleState.collectAsState(initial = null)
     val scanError by viewModel.scanError.collectAsState()
     val btReady by bluetoothReady.collectAsState()
@@ -171,12 +175,19 @@ fun HomeScreen(
                     connectionState = connectionState,
                     isReconnecting = isReconnecting,
                     reconnectAttempts = reconnectAttempts,
+                    connectionError = connectionError,
+                    transportName = connectedTransportName,
+                    hasLastDevice = hasLastDevice,
                     scanResults = scanResults,
+                    isScanning = isScanning,
                     scanError = scanError,
                     onRequestPermissions = onRequestPermissions,
                     context = context
                 )
-                TAB_SETTINGS -> SettingsOverlay(onDismiss = { tab = TAB_TELEMETRY })
+                TAB_SETTINGS -> SettingsOverlay(
+                    viewModel = viewModel,
+                    onDismiss = { tab = TAB_TELEMETRY }
+                )
             }
         }
     }
@@ -204,17 +215,14 @@ private fun TelemetryTab(
     onGoToDevices: () -> Unit
 ) {
     when {
-        isConnected -> LazyColumn(
+        isConnected -> TelemetryDashboard(
+            telemetry = vehicleState,
+            pollStatus = pollStatus,
+            pollFailCount = pollFailCount,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (pollStatus != VehicleRepository.PollStatus.POLLING) {
-                item { PollStatusBanner(pollStatus, pollFailCount) }
-            }
-            item { TelemetryDashboard(vehicleState) }
-        }
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        )
         btReady && connectionState != ObdTransport.ConnectionState.DISCONNECTED -> {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -270,7 +278,11 @@ private fun DevicesTab(
     connectionState: ObdTransport.ConnectionState,
     isReconnecting: Boolean,
     reconnectAttempts: Int,
+    connectionError: String?,
+    transportName: String?,
+    hasLastDevice: Boolean,
     scanResults: List<android.bluetooth.BluetoothDevice>,
+    isScanning: Boolean,
     scanError: String?,
     onRequestPermissions: () -> Unit,
     context: android.content.Context
@@ -282,7 +294,25 @@ private fun DevicesTab(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (btReady) {
-            item { ConnectionStatusCard(connectionState, isReconnecting, reconnectAttempts) }
+            item {
+                ConnectionStatusCard(
+                    state = connectionState,
+                    isReconnecting = isReconnecting,
+                    attempts = reconnectAttempts,
+                    transportName = transportName,
+                    canReconnect = hasLastDevice,
+                    onDisconnect = { viewModel.disconnect() },
+                    onReconnect = { viewModel.reconnect() }
+                )
+            }
+        }
+        if (connectionError != null) {
+            item {
+                ErrorBannerCard(
+                    message = connectionError,
+                    onDismiss = { viewModel.clearConnectionError() }
+                )
+            }
         }
         when {
             !btReady -> {
@@ -293,7 +323,7 @@ private fun DevicesTab(
                 item { PairedDevicesSection(viewModel) }
             }
             else -> {
-                item { ScannerSection(viewModel, scanResults, scanError) }
+                item { ScannerSection(viewModel, scanResults, isScanning, scanError) }
                 item { PairedDevicesSection(viewModel) }
                 item { GettingStartedCard() }
             }

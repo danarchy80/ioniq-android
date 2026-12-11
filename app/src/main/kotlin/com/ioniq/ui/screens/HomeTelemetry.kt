@@ -47,7 +47,11 @@ import java.util.Locale
 fun ConnectionStatusCard(
     state: ObdTransport.ConnectionState,
     isReconnecting: Boolean,
-    attempts: Int
+    attempts: Int,
+    transportName: String? = null,
+    canReconnect: Boolean = false,
+    onDisconnect: (() -> Unit)? = null,
+    onReconnect: (() -> Unit)? = null
 ) {
     val (pillText, pillColor) = when {
         isReconnecting -> "Reconnecting $attempts/${ObdTransport.MAX_RECONNECT_ATTEMPTS}" to ChipWarn
@@ -58,6 +62,10 @@ fun ConnectionStatusCard(
             ObdTransport.ConnectionState.DISCONNECTED -> "Disconnected" to ChipBad
         }
     }
+    val canStop = state == ObdTransport.ConnectionState.CONNECTED ||
+        state == ObdTransport.ConnectionState.CONNECTING ||
+        isReconnecting
+
     IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -67,15 +75,41 @@ fun ConnectionStatusCard(
                     pulsing = state == ObdTransport.ConnectionState.CONNECTED && !isReconnecting
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    when (state) {
-                        ObdTransport.ConnectionState.CONNECTED -> "OBD-II BUS STREAM"
-                        else -> "ADAPTER LINK"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ChipNeutral,
-                    letterSpacing = 1.5.sp
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when (state) {
+                            ObdTransport.ConnectionState.CONNECTED -> "OBD-II BUS STREAM"
+                            else -> "ADAPTER LINK"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChipNeutral,
+                        letterSpacing = 1.5.sp
+                    )
+                    if (!transportName.isNullOrBlank()) {
+                        Text(
+                            transportName.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChipAccent
+                        )
+                    }
+                }
+                if (canStop && onDisconnect != null) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onDisconnect,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("Disconnect", style = MaterialTheme.typography.labelSmall, color = ChipBad)
+                    }
+                } else if (state == ObdTransport.ConnectionState.DISCONNECTED && canReconnect && onReconnect != null) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onReconnect,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("Reconnect", style = MaterialTheme.typography.labelSmall, color = ChipAccent)
+                    }
+                }
             }
             if (isReconnecting) {
                 Spacer(Modifier.height(10.dp))
@@ -139,25 +173,41 @@ fun PollStatusBanner(
 // ─────────────────── TelemetryDashboard ───────────────────
 
 @Composable
-fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
+fun TelemetryDashboard(
+    telemetry: VehicleTelemetry?,
+    pollStatus: VehicleRepository.PollStatus = VehicleRepository.PollStatus.POLLING,
+    pollFailCount: Int = 0,
+    modifier: Modifier = Modifier
+) {
     if (telemetry == null) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(vertical = 48.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = ChipAccent)
-                Spacer(Modifier.height(12.dp))
-                Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
+        Column(modifier = modifier.fillMaxSize()) {
+            if (pollStatus != VehicleRepository.PollStatus.POLLING) {
+                PollStatusBanner(pollStatus, pollFailCount)
+                Spacer(Modifier.height(16.dp))
+            }
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = ChipAccent)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
+                }
             }
         }
         return
     }
 
     LazyColumn(
+        modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
+        if (pollStatus != VehicleRepository.PollStatus.POLLING) {
+            item { PollStatusBanner(pollStatus, pollFailCount) }
+        }
+
         // ── Hero: SOC ring + charging state (28dp corners) ──
         item {
             IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
@@ -372,25 +422,247 @@ fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
             }
         }
 
-        // ── Battery health: HV isolation ──
-        telemetry.isolationResistanceKohm?.let { iso ->
+        // ── Battery health & capacity (SOH, BMS SOC, Energy, Limits, HV Isolation) ──
+        val hasHealthData = telemetry.soh != null ||
+            telemetry.usableCapacityKwh != null ||
+            telemetry.remainingEnergyKwh != null ||
+            telemetry.bmsSoc != null ||
+            telemetry.isolationResistanceKohm != null
+        if (hasHealthData) {
             item {
-                SectionHeader("Battery Health") {
-                    StatusPill(
-                        text = if (iso >= 500) "Isolation OK" else if (iso >= 100) "Isolation Watch" else "Isolation Fault",
-                        color = if (iso >= 500) ChipGood else if (iso >= 100) ChipWarn else ChipBad
-                    )
+                val iso = telemetry.isolationResistanceKohm
+                SectionHeader("Battery Health & Capacity") {
+                    if (iso != null) {
+                        StatusPill(
+                            text = if (iso >= 500) "Isolation OK" else if (iso >= 100) "Isolation Watch" else "Isolation Fault",
+                            color = if (iso >= 500) ChipGood else if (iso >= 100) ChipWarn else ChipBad
+                        )
+                    }
                 }
             }
             item {
-                MetricTile(
-                    label = "HV Isolation Resistance",
-                    value = "%,d".format(iso),
-                    unit = "kΩ",
-                    tint = if (iso >= 500) ChipGood else if (iso >= 100) ChipWarn else ChipBad,
-                    modifier = Modifier.fillMaxWidth(),
-                    fraction = (iso / 2000f).coerceIn(0f, 1f)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (telemetry.soh != null || telemetry.bmsSoc != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                label = "State of Health",
+                                value = telemetry.soh?.let { "%.1f".format(it) } ?: "—",
+                                unit = "%",
+                                tint = when {
+                                    telemetry.soh == null -> ChipNeutral
+                                    telemetry.soh >= 90f -> ChipGood
+                                    telemetry.soh >= 80f -> ChipWarn
+                                    else -> ChipBad
+                                },
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.soh?.let { (it / 100f).coerceIn(0f, 1f) }
+                            )
+                            MetricTile(
+                                label = "BMS Raw SOC",
+                                value = telemetry.bmsSoc?.let { "%.1f".format(it) } ?: "—",
+                                unit = "%",
+                                tint = socColor(telemetry.bmsSoc),
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.bmsSoc?.let { (it / 100f).coerceIn(0f, 1f) }
+                            )
+                        }
+                    }
+                    if (telemetry.remainingEnergyKwh != null || telemetry.usableCapacityKwh != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                label = "Remaining",
+                                value = telemetry.remainingEnergyKwh?.let { "%.1f".format(it) } ?: "—",
+                                unit = "kWh",
+                                tint = ChipAccent,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.remainingEnergyKwh?.let {
+                                    val cap = telemetry.usableCapacityKwh ?: 77.4f
+                                    (it / cap).coerceIn(0f, 1f)
+                                }
+                            )
+                            MetricTile(
+                                label = "Usable Capacity",
+                                value = telemetry.usableCapacityKwh?.let { "%.1f".format(it) } ?: "—",
+                                unit = "kWh",
+                                tint = ChipGood,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.usableCapacityKwh?.let { (it / 84f).coerceIn(0f, 1f) }
+                            )
+                        }
+                    }
+                    if (telemetry.maxChargePowerKw != null || telemetry.maxDischargePowerKw != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                label = "Max Charge Limit",
+                                value = telemetry.maxChargePowerKw?.let { "%.0f".format(it) } ?: "—",
+                                unit = "kW",
+                                tint = ChipGood,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.maxChargePowerKw?.let { (it / 260f).coerceIn(0f, 1f) }
+                            )
+                            MetricTile(
+                                label = "Max Discharge",
+                                value = telemetry.maxDischargePowerKw?.let { "%.0f".format(it) } ?: "—",
+                                unit = "kW",
+                                tint = ChipAccent,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.maxDischargePowerKw?.let { (it / 300f).coerceIn(0f, 1f) }
+                            )
+                        }
+                    }
+                    telemetry.isolationResistanceKohm?.let { iso ->
+                        MetricTile(
+                            label = "HV Isolation Resistance",
+                            value = "%,d".format(iso),
+                            unit = "kΩ",
+                            tint = if (iso >= 500) ChipGood else if (iso >= 100) ChipWarn else ChipBad,
+                            modifier = Modifier.fillMaxWidth(),
+                            fraction = (iso / 2000f).coerceIn(0f, 1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Drive, Motor & Cabin Climate (VCU / Motor / HVAC / Cluster) ──
+        val speedKmh = telemetry.vcuSpeed ?: telemetry.clusterDisplaySpeed
+        val hasDriveOrThermal = speedKmh != null ||
+            telemetry.clusterRange != null ||
+            telemetry.odometer != null ||
+            telemetry.motorStatorTemp != null ||
+            telemetry.motorInverterTemp != null ||
+            telemetry.hvacCabinTemp != null
+        if (hasDriveOrThermal) {
+            item {
+                val gearLabel = when (telemetry.vcuGear) {
+                    0 -> "GEAR P"
+                    1 -> "GEAR R"
+                    2 -> "GEAR N"
+                    3 -> "GEAR D"
+                    else -> null
+                }
+                SectionHeader("Drive & Thermal") {
+                    if (gearLabel != null) {
+                        StatusPill(
+                            text = if (telemetry.vcuReady == true) "$gearLabel · READY" else gearLabel,
+                            color = if (telemetry.vcuReady == true) ChipGood else ChipNeutral
+                        )
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (speedKmh != null || telemetry.clusterRange != null || telemetry.odometer != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                label = "Speed",
+                                value = speedKmh?.let { "%.0f".format(it) } ?: "—",
+                                unit = "km/h",
+                                tint = ChipAccent,
+                                modifier = Modifier.weight(1f),
+                                fraction = speedKmh?.let { (it / 185f).coerceIn(0f, 1f) }
+                            )
+                            if (telemetry.clusterRange != null) {
+                                MetricTile(
+                                    label = "Est. Range",
+                                    value = "${telemetry.clusterRange}",
+                                    unit = "km",
+                                    tint = ChipGood,
+                                    modifier = Modifier.weight(1f),
+                                    fraction = (telemetry.clusterRange / 500f).coerceIn(0f, 1f)
+                                )
+                            } else {
+                                MetricTile(
+                                    label = "Odometer",
+                                    value = telemetry.odometer?.let { "%,.0f".format(it) } ?: "—",
+                                    unit = "km",
+                                    tint = ChipNeutral,
+                                    modifier = Modifier.weight(1f),
+                                    fraction = 0.5f
+                                )
+                            }
+                        }
+                    }
+                    if (telemetry.motorStatorTemp != null || telemetry.motorInverterTemp != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                label = "Motor Stator",
+                                value = telemetry.motorStatorTemp?.let { "%.0f".format(it) } ?: "—",
+                                unit = "°C",
+                                tint = if ((telemetry.motorStatorTemp ?: 0f) > 110f) ChipWarn else ChipGood,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.motorStatorTemp?.let { ((it + 20f) / 160f).coerceIn(0f, 1f) }
+                            )
+                            MetricTile(
+                                label = "Inverter",
+                                value = telemetry.motorInverterTemp?.let { "%.0f".format(it) } ?: "—",
+                                unit = "°C",
+                                tint = if ((telemetry.motorInverterTemp ?: 0f) > 85f) ChipWarn else ChipGood,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.motorInverterTemp?.let { ((it + 20f) / 130f).coerceIn(0f, 1f) }
+                            )
+                        }
+                    }
+                    if (telemetry.hvacCabinTemp != null || telemetry.odometer != null && telemetry.clusterRange != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                label = "Cabin Temp",
+                                value = telemetry.hvacCabinTemp?.let { "%.1f".format(it) } ?: "—",
+                                unit = "°C",
+                                tint = ChipAccent,
+                                modifier = Modifier.weight(1f),
+                                fraction = telemetry.hvacCabinTemp?.let { ((it + 10f) / 50f).coerceIn(0f, 1f) }
+                            )
+                            MetricTile(
+                                label = "Odometer",
+                                value = telemetry.odometer?.let { "%,.0f".format(it) } ?: "—",
+                                unit = "km",
+                                tint = ChipNeutral,
+                                modifier = Modifier.weight(1f),
+                                fraction = 0.5f
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Body Closures (Doors / Hood / Tailgate) ──
+        val hasDoors = telemetry.doorDriverOpen != null ||
+            telemetry.doorPassengerOpen != null ||
+            telemetry.tailgateOpen != null ||
+            telemetry.hoodOpen != null
+        if (hasDoors) {
+            val openLabels = buildList {
+                if (telemetry.doorDriverOpen == true) add("Driver")
+                if (telemetry.doorPassengerOpen == true) add("Passenger")
+                if (telemetry.doorRearLeftOpen == true) add("Rear L")
+                if (telemetry.doorRearRightOpen == true) add("Rear R")
+                if (telemetry.tailgateOpen == true) add("Tailgate")
+                if (telemetry.hoodOpen == true) add("Hood")
+            }
+            item {
+                SectionHeader("Closures") {
+                    StatusPill(
+                        text = if (openLabels.isEmpty()) "All Closed" else "${openLabels.size} Open",
+                        color = if (openLabels.isEmpty()) ChipGood else ChipWarn
+                    )
+                }
+            }
+            if (openLabels.isNotEmpty()) {
+                item {
+                    IoniqCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = ChipWarn.copy(alpha = 0.4f),
+                        cornerSize = 16.dp
+                    ) {
+                        Text(
+                            "OPEN: ${openLabels.joinToString(" · ").uppercase()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ChipWarn
+                        )
+                    }
+                }
             }
         }
 
@@ -398,8 +670,7 @@ fun TelemetryDashboard(telemetry: VehicleTelemetry?) {
         if (telemetry.auxBatteryVoltage != null) {
             item {
                 SectionHeader("12V Auxiliary Battery") {
-                    val v = telemetry.auxBatteryVoltage
-                    if (v != null && v < 12.2f) StatusPill(text = "Low", color = ChipBad)
+                    if (telemetry.auxBatteryVoltage < 12.2f) StatusPill(text = "Low", color = ChipBad)
                 }
             }
             item {

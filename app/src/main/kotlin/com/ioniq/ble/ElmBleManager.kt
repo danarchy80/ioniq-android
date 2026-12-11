@@ -9,6 +9,8 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import java.util.UUID
 
@@ -37,9 +39,6 @@ class ElmBleManager(context: Context) : ObdTransport {
     // ---- Auto-reconnect config ----
     private var autoReconnectEnabled = false
     private var targetDevice: BluetoothDevice? = null
-    private val maxReconnectAttempts = ObdTransport.MAX_RECONNECT_ATTEMPTS
-    private val baseDelayMs = 2000L
-    private val maxDelayMs = 30_000L
 
     // ---- Coroutine scope ----
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -54,9 +53,10 @@ class ElmBleManager(context: Context) : ObdTransport {
     var atCommandTimeoutMs = 5_000L
 
     // ---- ELM327 command/response ----
-    @Volatile private var lastResponse = StringBuilder()
-    @Volatile private var responseReady = false
+    private val lastResponse = StringBuilder()
+    private var pendingResponse: CompletableDeferred<String?>? = null
     private val responseLock = Object()
+    private val commandMutex = Mutex()
 
     // ---- GATT ----
     private var gatt: BluetoothGatt? = null
@@ -104,14 +104,19 @@ class ElmBleManager(context: Context) : ObdTransport {
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     cancelHandshakeWatchdog()
-                    _connectionState.value = ConnectionState.DISCONNECTED
-                    _isReconnecting.value = false
+                    cancelPendingCommand()
                     handshakePhase = 0
                     try { gatt.close() } catch (_: Throwable) { /* ignore */ }
                     this@ElmBleManager.gatt = null
                     txChar = null
                     rxChar = null
                     Timber.w("GATT disconnected from ${gatt.device.address}")
+                    if (autoReconnectEnabled && targetDevice != null) {
+                        _isReconnecting.value = true
+                    } else {
+                        _isReconnecting.value = false
+                    }
+                    _connectionState.value = ConnectionState.DISCONNECTED
                     if (autoReconnectEnabled) startAutoReconnect()
                 }
             }
@@ -168,14 +173,23 @@ class ElmBleManager(context: Context) : ObdTransport {
                 return
             }
 
+            tx.writeType = if ((tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0) {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            }
             txChar = tx
             rxChar = rx
 
-            // Enable notifications on RX char
+            // Enable notifications/indications on RX char
             gatt.setCharacteristicNotification(rx, true)
             val cccd = rx.getDescriptor(CCCD_UUID)
             if (cccd != null) {
-                cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                cccd.value = if ((rx.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                } else {
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                }
                 handshakePhase = 2
                 gatt.writeDescriptor(cccd)
             } else {
@@ -196,22 +210,58 @@ class ElmBleManager(context: Context) : ObdTransport {
             finishHandshake()
         }
 
+        // Android 13+ (API 33+) callback passes the value snapshot directly.
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray
+        ) {
+            onNotificationBytes(characteristic.uuid, value)
+        }
+
+        // Pre-Android 13 fallback (not called on API 33+ when 3-arg overload is overridden).
+        @Suppress("DEPRECATION")
+        @Deprecated("Deprecated in API 33")
         override fun onCharacteristicChanged(
             gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic
         ) {
-            if (characteristic.uuid == RX_CHAR_UUID) {
-                val data = characteristic.value ?: return
-                val text = String(data, Charsets.UTF_8)
-                synchronized(responseLock) {
-                    lastResponse.append(text)
-                    // ELM327 ends responses with ">"
-                    if (text.contains(">")) {
-                        responseReady = true
-                        responseLock.notifyAll()
-                    }
-                }
+            val data = characteristic.value ?: return
+            onNotificationBytes(characteristic.uuid, data)
+        }
+    }
+
+    /**
+     * Accumulate incoming BLE RX chunks for the resolved [rxChar] (FFF1 or FFF2)
+     * and complete the active command waiter once ELM327 emits its '>' prompt.
+     */
+    internal fun onNotificationBytes(characteristicUuid: UUID, data: ByteArray) {
+        val expectedUuid = rxChar?.uuid ?: RX_CHAR_UUID
+        if (characteristicUuid != expectedUuid || data.isEmpty()) return
+        val text = String(data, Charsets.UTF_8)
+        var waiter: CompletableDeferred<String?>? = null
+        var response: String? = null
+        synchronized(responseLock) {
+            lastResponse.append(text)
+            if (text.contains(">")) {
+                response = lastResponse.toString()
+                    .replace(">", "")
+                    .replace("\r", " ")
+                    .replace("\n", " ")
+                    .trim()
+                waiter = pendingResponse
+                pendingResponse = null
+                lastResponse.clear()
             }
         }
+        waiter?.complete(response)
+    }
+
+    internal fun cancelPendingCommand() {
+        val pending = synchronized(responseLock) {
+            lastResponse.clear()
+            pendingResponse.also { pendingResponse = null }
+        }
+        pending?.complete(null)
     }
 
     // Handshake watchdog: if the pipeline stalls in a phase, kill the connection
@@ -348,49 +398,51 @@ class ElmBleManager(context: Context) : ObdTransport {
 
     /**
      * Send an OBD-II command string and wait for response.
-     * @return response string (trimmed, no ">"), or null on timeout.
+     * Serialized via [commandMutex] so concurrent callers cannot clobber in-flight frames.
+     * @return response string (trimmed, no ">"), or null on timeout/disconnect.
      */
-    override suspend fun sendCommand(command: String, timeoutMs: Long): String? {
-        return withContext(Dispatchers.IO) {
+    override suspend fun sendCommand(command: String, timeoutMs: Long): String? = commandMutex.withLock {
+        withContext(Dispatchers.IO) {
             val g = gatt ?: return@withContext null
             val tx = txChar ?: return@withContext null
+            val waiter = CompletableDeferred<String?>()
 
             synchronized(responseLock) {
-                responseReady = false
                 lastResponse.clear()
+                pendingResponse?.complete(null)
+                pendingResponse = waiter
             }
 
             val cmdBytes = "$command\r".toByteArray()
+            @Suppress("DEPRECATION")
             tx.value = cmdBytes
+            @Suppress("DEPRECATION")
             val written = g.writeCharacteristic(tx)
             if (!written) {
+                synchronized(responseLock) {
+                    if (pendingResponse === waiter) pendingResponse = null
+                }
+                waiter.complete(null)
                 Timber.w("writeCharacteristic returned false for: $command")
                 return@withContext null
             }
 
-            // Wait for response with timeout
-            val result = withTimeoutOrNull(timeoutMs) {
+            val result = try {
+                awaitRfcommResponse(waiter, timeoutMs)
+            } finally {
                 synchronized(responseLock) {
-                    while (!responseReady) {
-                        responseLock.wait(50)
-                    }
-                }
-                synchronized(responseLock) {
-                    lastResponse.toString()
-                        .replace(">", "")
-                        .replace("\r", " ")
-                        .replace("\n", " ")
-                        .trim()
+                    if (pendingResponse === waiter) pendingResponse = null
                 }
             }
 
-            // Recovery flush: if the ELM is stuck mid-"Searching…" or otherwise
-            // unresponsive, send CRs to force it to drop the current command
-            // and re-emit the ">" prompt. Best-effort — ignore write failures.
-            if (result == null) {
+            // Recovery flush: if the ELM timed out (and link wasn't closed beneath us),
+            // send CRs to force it to drop the current command and re-emit '>'.
+            if (result == null && !waiter.isCompleted && this@ElmBleManager.gatt != null) {
                 runCatching {
                     Timber.d("sendCommand timed out for '$command' — sending \\r\\r recovery flush")
+                    @Suppress("DEPRECATION")
                     tx.value = "\r\r".toByteArray()
+                    @Suppress("DEPRECATION")
                     g.writeCharacteristic(tx)
                     kotlinx.coroutines.delay(200)
                 }
@@ -415,17 +467,13 @@ class ElmBleManager(context: Context) : ObdTransport {
         reconnectJob?.cancel()
         if (!autoReconnectEnabled || targetDevice == null) return
 
+        _isReconnecting.value = true
         reconnectJob = managerScope.launch {
-            _isReconnecting.value = true
-            Timber.i("Auto-reconnect loop started (max $maxReconnectAttempts)")
+            Timber.i("Auto-reconnect loop started (max ${ReconnectPolicy.attempts.size})")
 
-            var attempt = 0
-            while (attempt < maxReconnectAttempts && autoReconnectEnabled) {
-                attempt++
+            for ((attempt, delayMs) in ReconnectPolicy.attempts) {
+                if (!autoReconnectEnabled) break
                 _reconnectCount.value = attempt
-
-                val delayMs = (baseDelayMs * (1L shl (attempt - 1).coerceAtMost(5)))
-                    .coerceAtMost(maxDelayMs)
                 Timber.d("Reconnect attempt $attempt in ${delayMs}ms")
                 delay(delayMs)
 
@@ -450,7 +498,7 @@ class ElmBleManager(context: Context) : ObdTransport {
             }
 
             _isReconnecting.value = false
-            Timber.e("Auto-reconnect exhausted ($maxReconnectAttempts attempts)")
+            Timber.e("Auto-reconnect exhausted (${ReconnectPolicy.attempts.size} attempts)")
         }
     }
 
@@ -458,11 +506,13 @@ class ElmBleManager(context: Context) : ObdTransport {
 
     override fun disconnect() {
         disableAutoReconnect()
+        cancelPendingCommand()
         gatt?.disconnect()
     }
 
     override fun release() {
         disableAutoReconnect()
+        cancelPendingCommand()
         reconnectJob?.cancel()
         connectTimeoutJob?.cancel()
         cancelHandshakeWatchdog()
