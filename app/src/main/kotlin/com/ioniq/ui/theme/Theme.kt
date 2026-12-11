@@ -1,54 +1,137 @@
 package com.ioniq.ui.theme
 
+import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.ioniq.R
 
-// ─────────────────── Cyan Kinetic M3 tonal palette ───────────────────
-// Material Design 3 dark color scheme derived from a cyan/teal seed.
-// Tonal surface architecture replaces the old navy cockpit palette.
+// ─────────────────── Semantic Health Colors (Light & Dark Contrast Safe) ───────────────────
 
-val IoniqBg = Color(0xFF121414)              // surface / background
-val IoniqSurface = Color(0xFF1E2020)          // surfaceContainer
-val IoniqSurfaceHigh = Color(0xFF282A2A)      // surfaceContainerHigh
-val IoniqSurfaceHighest = Color(0xFF333535)   // surfaceContainerHighest
-val IoniqSurfaceLow = Color(0xFF1A1C1C)       // surfaceContainerLow
-val IoniqSurfaceLowest = Color(0xFF0D0F0F)   // surfaceContainerLowest
-val IoniqSurfaceBright = Color(0xFF383939)    // surfaceBright
-val IoniqBorder = Color(0xFF3D494B)           // outlineVariant
-val IoniqCyan = Color(0xFF6FECFE)             // primary
-val IoniqEmerald = Color(0xFF6CF3B1)          // tertiary (healthy / charging)
-val IoniqAmber = Color(0xFFFFD54F)            // warning
-val IoniqCrimson = Color(0xFFFFB4AB)          // error
-val IoniqTextHi = Color(0xFFE2E2E2)          // onSurface
-val IoniqTextMid = Color(0xFFBCC9CB)         // onSurfaceVariant
-val IoniqTextLow = Color(0xFF869395)         // outline
+@Immutable
+data class IoniqSemanticColors(
+    val good: Color,
+    val warn: Color,
+    val bad: Color
+) {
+    companion object {
+        val Dark = IoniqSemanticColors(
+            good = Color(0xFF6CF3B1), // Vivid mint-emerald on dark surfaces
+            warn = Color(0xFFFFD54F), // Warm amber on dark surfaces
+            bad = Color(0xFFFF8A80)   // High-contrast coral-red on dark surfaces
+        )
 
-// ── M3 role-specific vals (for non-composable contexts) ──
-val IoniqOnPrimary = Color(0xFF00363C)
-val IoniqPrimaryContainer = Color(0xFF4DD0E1)
-val IoniqOnPrimaryContainer = Color(0xFF00565F)
-val IoniqOnTertiary = Color(0xFF003822)
-val IoniqTertiaryContainer = Color(0xFF4CD696)
-val IoniqOnTertiaryContainer = Color(0xFF005938)
-val IoniqOutline = Color(0xFF869395)
-val IoniqSurfaceTint = Color(0xFF56D7E9)
-val IoniqOnError = Color(0xFF690005)
-val IoniqErrorContainer = Color(0xFF93000A)
-val IoniqOnErrorContainer = Color(0xFFFFDAD6)
-val IoniqInverseSurface = Color(0xFFE2E2E2)
-val IoniqInverseOnSurface = Color(0xFF2F3131)
-val IoniqInversePrimary = Color(0xFF006973)
+        val Light = IoniqSemanticColors(
+            good = Color(0xFF006D43), // Deep forest-emerald (WCAG AA on light surfaces)
+            warn = Color(0xFFA66000), // Deep amber-ochre (readable on white/pastel surfaces)
+            bad = Color(0xFFBA1A1A)   // Canonical M3 light error crimson
+        )
 
-// ─────────────────── Fonts ───────────────────
+        fun forDarkTheme(isDark: Boolean): IoniqSemanticColors = if (isDark) Dark else Light
+    }
+}
+
+val LocalIoniqSemanticColors = staticCompositionLocalOf { IoniqSemanticColors.Dark }
+
+// ─────────────────── Fallback Cyan Kinetic Palettes (Dark & Light) ───────────────────
+
+private val CyanKineticDarkColorScheme = darkColorScheme(
+    primary = Color(0xFF6FECFE),
+    onPrimary = Color(0xFF00363C),
+    primaryContainer = Color(0xFF004F57),
+    onPrimaryContainer = Color(0xFF9AF0FF),
+    inversePrimary = Color(0xFF006973),
+    secondary = Color(0xFFB1CBD0),
+    onSecondary = Color(0xFF1C3438),
+    secondaryContainer = Color(0xFF334B4F),
+    onSecondaryContainer = Color(0xFFCDE7EC),
+    tertiary = Color(0xFF6CF3B1),
+    onTertiary = Color(0xFF003822),
+    tertiaryContainer = Color(0xFF005233),
+    onTertiaryContainer = Color(0xFF89F8C7),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF121414),
+    onBackground = Color(0xFFE2E2E2),
+    surface = Color(0xFF121414),
+    onSurface = Color(0xFFE2E2E2),
+    surfaceVariant = Color(0xFF3F484A),
+    onSurfaceVariant = Color(0xFFBEC8CA),
+    surfaceDim = Color(0xFF121414),
+    surfaceBright = Color(0xFF383939),
+    surfaceContainerLowest = Color(0xFF0D0F0F),
+    surfaceContainerLow = Color(0xFF1A1C1C),
+    surfaceContainer = Color(0xFF1E2020),
+    surfaceContainerHigh = Color(0xFF282A2A),
+    surfaceContainerHighest = Color(0xFF333535),
+    surfaceTint = Color(0xFF56D7E9),
+    outline = Color(0xFF889294),
+    outlineVariant = Color(0xFF3D494B),
+    inverseSurface = Color(0xFFE2E2E2),
+    inverseOnSurface = Color(0xFF2F3131),
+)
+
+private val CyanKineticLightColorScheme = lightColorScheme(
+    primary = Color(0xFF006874),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF9EEFFD),
+    onPrimaryContainer = Color(0xFF001F24),
+    inversePrimary = Color(0xFF4FD8EB),
+    secondary = Color(0xFF4A6267),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCDE7EC),
+    onSecondaryContainer = Color(0xFF051F23),
+    tertiary = Color(0xFF006D43),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFF92F7BC),
+    onTertiaryContainer = Color(0xFF002111),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    background = Color(0xFFF5FAFB),
+    onBackground = Color(0xFF171D1E),
+    surface = Color(0xFFF5FAFB),
+    onSurface = Color(0xFF171D1E),
+    surfaceVariant = Color(0xFFDBE4E6),
+    onSurfaceVariant = Color(0xFF3F484A),
+    surfaceDim = Color(0xFFD5DBDC),
+    surfaceBright = Color(0xFFF5FAFB),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEFF5F6),
+    surfaceContainer = Color(0xFFE9EFF0),
+    surfaceContainerHigh = Color(0xFFE3E9EA),
+    surfaceContainerHighest = Color(0xFFDEE3E5),
+    surfaceTint = Color(0xFF006874),
+    outline = Color(0xFF6F797A),
+    outlineVariant = Color(0xFFBFC8CA),
+    inverseSurface = Color(0xFF2B3133),
+    inverseOnSurface = Color(0xFFECF2F3),
+)
+
+// ─────────────────── Fonts & Typography ───────────────────
 
 val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
@@ -60,8 +143,6 @@ val SpaceGrotesk = FontFamily(
     Font(R.font.space_grotesk_medium, FontWeight.Medium),
     Font(R.font.space_grotesk_bold, FontWeight.Bold),
 )
-
-// ─────────────────── Typography ───────────────────
 
 private val IoniqTypography = Typography(
     displayLarge = TextStyle(
@@ -122,54 +203,51 @@ private val IoniqTypography = Typography(
     ),
 )
 
-// ─────────────────── Cyan Kinetic color scheme ───────────────────
-
-private val CyanKineticColorScheme = darkColorScheme(
-    primary = IoniqCyan,
-    onPrimary = IoniqOnPrimary,
-    primaryContainer = IoniqPrimaryContainer,
-    onPrimaryContainer = IoniqOnPrimaryContainer,
-    inversePrimary = IoniqInversePrimary,
-    secondary = Color(0xFFBDF4FF),
-    onSecondary = Color(0xFF00363D),
-    secondaryContainer = Color(0xFF00E3FD),
-    onSecondaryContainer = Color(0xFF00616D),
-    tertiary = IoniqEmerald,
-    onTertiary = IoniqOnTertiary,
-    tertiaryContainer = IoniqTertiaryContainer,
-    onTertiaryContainer = IoniqOnTertiaryContainer,
-    error = IoniqCrimson,
-    onError = IoniqOnError,
-    errorContainer = IoniqErrorContainer,
-    onErrorContainer = IoniqOnErrorContainer,
-    background = IoniqBg,
-    onBackground = IoniqTextHi,
-    surface = IoniqBg,
-    onSurface = IoniqTextHi,
-    surfaceVariant = IoniqSurfaceHighest,
-    onSurfaceVariant = IoniqTextMid,
-    surfaceDim = IoniqBg,
-    surfaceBright = IoniqSurfaceBright,
-    surfaceContainerLowest = IoniqSurfaceLowest,
-    surfaceContainerLow = IoniqSurfaceLow,
-    surfaceContainer = IoniqSurface,
-    surfaceContainerHigh = IoniqSurfaceHigh,
-    surfaceContainerHighest = IoniqSurfaceHighest,
-    surfaceTint = IoniqSurfaceTint,
-    outline = IoniqOutline,
-    outlineVariant = IoniqBorder,
-    inverseSurface = IoniqInverseSurface,
-    inverseOnSurface = IoniqInverseOnSurface,
-)
+// ─────────────────── Material You Theme Root ───────────────────
 
 @Composable
 fun IoniqTheme(
-    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = CyanKineticColorScheme,
-        typography = IoniqTypography,
-        content = content
-    )
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
+
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        isDark -> CyanKineticDarkColorScheme
+        else -> CyanKineticLightColorScheme
+    }
+
+    val semanticColors = IoniqSemanticColors.forDarkTheme(isDark)
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            @Suppress("DEPRECATION")
+            window.statusBarColor = colorScheme.background.toArgb()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = colorScheme.surfaceContainerHighest.toArgb()
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
+        }
+    }
+
+    CompositionLocalProvider(LocalIoniqSemanticColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = IoniqTypography,
+            content = content
+        )
+    }
 }

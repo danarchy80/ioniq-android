@@ -10,6 +10,7 @@ import com.ioniq.ble.ClassicBtDeviceProvider
 import com.ioniq.ble.ObdTransport
 import com.ioniq.ble.ObdTransportFactory
 import com.ioniq.ble.TransportHint
+import com.ioniq.bluelink.*
 import com.ioniq.data.db.IoniqDatabase
 import com.ioniq.data.model.CellReading
 import com.ioniq.data.model.VehicleTelemetry
@@ -22,6 +23,8 @@ import com.ioniq.obd.ObdParser
 import com.ioniq.obd.ObdPids
 import com.ioniq.obd.VehicleParsers
 import com.ioniq.obd.withEcu
+import com.ioniq.ui.theme.ThemeMode
+import com.ioniq.ui.theme.ThemePreferences
 import com.ioniq.util.CapacityCalibrator
 import com.ioniq.util.VinDecoder
 import kotlinx.coroutines.*
@@ -45,9 +48,12 @@ class VehicleRepository private constructor(private val context: Context) {
     private val cellReadingDao = db.cellReadingDao()
 
     // Plain prefs for per-VIN calibration state (IccuPids DID memory,
-    // CapacityCalibrator observations). VIN is detected once via DID F190.
+    // CapacityCalibrator observations) + UI theme preferences.
     private val prefs: SharedPreferences =
         context.getSharedPreferences("vehicle_prefs", Context.MODE_PRIVATE)
+    private val themePreferences = ThemePreferences(
+        context.getSharedPreferences("ui_theme_prefs", Context.MODE_PRIVATE)
+    )
     private var vin: String? = null
 
     // ---- Active transport (BLE or classic RFCOMM) ----
@@ -102,6 +108,24 @@ class VehicleRepository private constructor(private val context: Context) {
     private val _haConfiguredUrl = MutableStateFlow<String?>(null)
     val haConfiguredUrl: StateFlow<String?> = _haConfiguredUrl.asStateFlow()
 
+    // ---- Material You Theme Preferences ----
+    val supportsDynamicColor: Boolean = themePreferences.supportsDynamicColor
+    private val _themeMode = MutableStateFlow(themePreferences.loadThemeMode())
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _dynamicColor = MutableStateFlow(themePreferences.loadDynamicColor())
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) {
+        themePreferences.saveThemeMode(mode)
+        _themeMode.value = mode
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        themePreferences.saveDynamicColor(enabled)
+        _dynamicColor.value = themePreferences.loadDynamicColor()
+    }
+
     /**
      * High-level poll health — surfaced to the UI as a status banner
      * instead of triggering a hard disconnect on failure.
@@ -117,6 +141,44 @@ class VehicleRepository private constructor(private val context: Context) {
     private val _vehicleState = MutableStateFlow<VehicleTelemetry?>(null)
     val vehicleState: StateFlow<VehicleTelemetry?> = _vehicleState.asStateFlow()
 
+    // ---- Bluelink remote telemetry + command integration ----
+    private val bluelinkPrefs: SharedPreferences by lazy {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            "bluelink_config_encrypted",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private val bluelinkStore: BluelinkCredentialStore by lazy { BluelinkCredentialStore(bluelinkPrefs) }
+    val bluelinkClient: BluelinkClient by lazy { BluelinkClient(bluelinkStore) }
+
+    private val _telemetrySource = MutableStateFlow(TelemetrySource.NONE)
+    val telemetrySource: StateFlow<TelemetrySource> = _telemetrySource.asStateFlow()
+
+    private val _remoteSnapshot = MutableStateFlow<RemoteVehicleSnapshot?>(null)
+    val remoteSnapshot: StateFlow<RemoteVehicleSnapshot?> = _remoteSnapshot.asStateFlow()
+
+    private val _haRemoteSnapshot = MutableStateFlow<RemoteVehicleSnapshot?>(null)
+    private val _obdLiveTelemetry = MutableStateFlow<VehicleTelemetry?>(null)
+    private val _roomCachedTelemetry = MutableStateFlow<VehicleTelemetry?>(null)
+
+    private val _isRemoteSyncing = MutableStateFlow(false)
+    val isRemoteSyncing: StateFlow<Boolean> = _isRemoteSyncing.asStateFlow()
+
+    private val _remoteCommandStatus = MutableStateFlow(RemoteCommandStatus())
+    val remoteCommandStatus: StateFlow<RemoteCommandStatus> = _remoteCommandStatus.asStateFlow()
+
+    private val _haEntityPrefix = MutableStateFlow<String>("")
+    val haEntityPrefix: StateFlow<String> = _haEntityPrefix.asStateFlow()
+
+    private var combineCollectorJob: Job? = null
+
     private var pollJob: Job? = null
     private var pollStartJob: Job? = null
     private var pollStopJob: Job? = null
@@ -130,8 +192,62 @@ class VehicleRepository private constructor(private val context: Context) {
             runCatching {
                 migrateLegacyHaConfig()
                 _haConfiguredUrl.value = haPrefs.getString("ha_ws_url", null)?.takeIf { it.isNotBlank() }
+                _haEntityPrefix.value = haPrefs.getString("ha_entity_prefix", "") ?: ""
+                _roomCachedTelemetry.value = telemetryDao.getLatestTelemetry()
+                startSourceResolution()
                 initHaClient()
             }.onFailure { Timber.w(it, "Initial HA config check failed") }
+
+            // One-shot initial cached sync when OBD is not connected and Bluelink is configured.
+            if (_connectionState.value != ObdTransport.ConnectionState.CONNECTED &&
+                _haRemoteSnapshot.value == null &&
+                bluelinkClient.isConfigured.value
+            ) {
+                syncRemoteStatus(forceWake = false)
+            }
+        }
+    }
+
+    /**
+     * Collects the six telemetry-source flows and resolves a single priority-ordered
+     * state (`OBD_LIVE > HOME_ASSISTANT > BLUELINK_CLOUD > LOCAL_CACHE > NONE`), driving
+     * `_telemetrySource`, `_remoteSnapshot` and `_vehicleState`.
+     */
+    private fun startSourceResolution() {
+        combineCollectorJob?.cancel()
+        combineCollectorJob = scope.launch {
+            val obdConnected = _connectionState
+                .map { it == ObdTransport.ConnectionState.CONNECTED }
+            val haAuthenticated = _haState
+                .map { it == HomeAssistantClient.HaState.AUTHENTICATED }
+
+            val leftCombined = combine(
+                obdConnected,
+                _obdLiveTelemetry,
+                haAuthenticated,
+                ::Triple
+            )
+            val rightCombined = combine(
+                _haRemoteSnapshot,
+                bluelinkClient.latestSnapshot,
+                _roomCachedTelemetry,
+                ::Triple
+            )
+
+            combine(leftCombined, rightCombined) { left, right ->
+                SourcePriorityResolver.resolve(
+                    isObdConnected = left.first,
+                    obdTelemetry = left.second,
+                    isHaAuthenticated = left.third,
+                    haSnapshot = right.first,
+                    bluelinkSnapshot = right.second,
+                    roomCachedTelemetry = right.third
+                )
+            }.collect { resolved ->
+                _telemetrySource.value = resolved.source
+                _remoteSnapshot.value = resolved.remoteSnapshot
+                resolved.telemetry?.let { _vehicleState.value = it }
+            }
         }
     }
 
@@ -230,6 +346,7 @@ class VehicleRepository private constructor(private val context: Context) {
         transport = null
         _connectedTransportName.value = null
         _connectionState.value = ObdTransport.ConnectionState.DISCONNECTED
+        _obdLiveTelemetry.value = null
         _isReconnecting.value = false
         _reconnectAttempts.value = 0
         _pollStatus.value = PollStatus.POLLING
@@ -387,7 +504,8 @@ class VehicleRepository private constructor(private val context: Context) {
                             )
                         }
 
-                        _vehicleState.value = telemetry
+                        _obdLiveTelemetry.value = telemetry
+                        _roomCachedTelemetry.value = telemetry
                         haClient?.pushTelemetry(telemetry)
                         slowTick++
                     }
@@ -625,13 +743,18 @@ class VehicleRepository private constructor(private val context: Context) {
 
         if (haClient != null) return
 
-        haClient = HomeAssistantClient(url, token).also { client ->
+        haClient = HomeAssistantClient(url, token, _haEntityPrefix.value).also { client ->
             haCollectorJob?.cancel()
             haCollectorJob = scope.launch {
                 launch {
                     client.state.collect { st ->
                         _haState.value = st
                         Timber.d("HA state: $st")
+                    }
+                }
+                launch {
+                    client.remoteSnapshot.collect { snap ->
+                        _haRemoteSnapshot.value = snap
                     }
                 }
                 launch {
@@ -653,7 +776,7 @@ class VehicleRepository private constructor(private val context: Context) {
     /**
      * Configure Home Assistant connection (called from Settings screen).
      */
-    fun configureHomeAssistant(wsUrl: String, token: String) {
+    fun configureHomeAssistant(wsUrl: String, token: String, entityPrefix: String = _haEntityPrefix.value) {
         val normalizedUrl = HomeAssistantClient.normalizeWsUrl(wsUrl)
         val trimmedToken = token.trim()
         // If user edited only the URL and left token blank while a token is already stored, reuse stored token.
@@ -662,8 +785,10 @@ class VehicleRepository private constructor(private val context: Context) {
         haPrefs.edit()
             .putString("ha_ws_url", normalizedUrl)
             .putString("ha_token", effectiveToken)
+            .putString("ha_entity_prefix", entityPrefix)
             .apply()
         _haConfiguredUrl.value = normalizedUrl.ifBlank { null }
+        _haEntityPrefix.value = entityPrefix
 
         haCollectorJob?.cancel()
         haCollectorJob = null
@@ -681,6 +806,133 @@ class VehicleRepository private constructor(private val context: Context) {
         haPrefs.edit().clear().apply()
         _haConfiguredUrl.value = null
         _haState.value = HomeAssistantClient.HaState.DISCONNECTED
+        _haRemoteSnapshot.value = null
+    }
+
+    // ---- Remote telemetry & command actions (Bluelink / Home Assistant) ----
+
+    /** True when a remote snapshot carries no meaningful telemetry fields (skip caching it). */
+    private fun isAllNullTelemetry(t: VehicleTelemetry): Boolean =
+        t.soc == null && t.soh == null && t.batteryVoltage == null &&
+            t.batteryCurrent == null && t.odometer == null &&
+            t.auxBatteryVoltage == null && t.auxBatterySoc == null &&
+            t.cellVoltageMin == null && t.cellVoltageMax == null &&
+            t.bmsSoc == null && t.clusterRange == null
+
+    fun evaluateWakeCooldown(): WakeCooldownGuard.Decision {
+        val current = _vehicleState.value
+        return bluelinkClient.evaluateWakeGuard(current?.auxBatterySoc, current?.auxBatteryVoltage)
+    }
+
+    fun syncRemoteStatus(forceWake: Boolean) {
+        if (_connectionState.value == ObdTransport.ConnectionState.CONNECTED) return
+        scope.launch {
+            _isRemoteSyncing.value = true
+            try {
+                if (forceWake) {
+                    when (val decision = evaluateWakeCooldown()) {
+                        is WakeCooldownGuard.Decision.CooldownActive -> {
+                            _remoteCommandStatus.value = RemoteCommandStatus(
+                                lastMessage = "Wake cooldown active (${decision.remainingSeconds}s remaining)",
+                                isError = true,
+                                timestampMs = System.currentTimeMillis()
+                            )
+                            return@launch
+                        }
+                        is WakeCooldownGuard.Decision.LowAuxBattery -> {
+                            _remoteCommandStatus.value = RemoteCommandStatus(
+                                lastMessage = decision.reason,
+                                isError = true,
+                                timestampMs = System.currentTimeMillis()
+                            )
+                            return@launch
+                        }
+                        WakeCooldownGuard.Decision.Allowed -> Unit
+                    }
+                }
+
+                val ha = haClient
+                if (_haState.value == HomeAssistantClient.HaState.AUTHENTICATED &&
+                    ha != null && _haRemoteSnapshot.value != null
+                ) {
+                    if (forceWake) bluelinkClient.recordExternalForceWake()
+                    val ok = ha.requestKiaUvoRefresh(forceWake)
+                    _remoteCommandStatus.value = RemoteCommandStatus(
+                        lastMessage = if (ok) {
+                            if (forceWake) "Vehicle wake requested via Home Assistant" else "Synced cached state from Home Assistant"
+                        } else "Home Assistant refresh failed",
+                        isError = !ok,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                    return@launch
+                }
+
+                val cur = _vehicleState.value
+                bluelinkClient.syncStatus(forceWake, cur?.auxBatterySoc, cur?.auxBatteryVoltage)
+                    .onSuccess { snap ->
+                        if (!isAllNullTelemetry(snap.telemetry)) {
+                            telemetryDao.insert(snap.telemetry)
+                            _roomCachedTelemetry.value = snap.telemetry
+                        }
+                        _remoteCommandStatus.value = RemoteCommandStatus(
+                            lastMessage = if (forceWake) "Vehicle awake — Bluelink refreshed" else "Synced cached Bluelink status",
+                            isError = false,
+                            timestampMs = System.currentTimeMillis()
+                        )
+                    }
+                    .onFailure { err ->
+                        _remoteCommandStatus.value = RemoteCommandStatus(
+                            lastMessage = err.message ?: "Bluelink sync failed",
+                            isError = true,
+                            timestampMs = System.currentTimeMillis()
+                        )
+                    }
+            } finally {
+                _isRemoteSyncing.value = false
+            }
+        }
+    }
+
+    fun executeRemoteCommand(command: RemoteCommand) {
+        scope.launch {
+            _remoteCommandStatus.value = RemoteCommandStatus(inFlight = command)
+            val ha = haClient
+            if (_haState.value == HomeAssistantClient.HaState.AUTHENTICATED &&
+                ha != null && _haRemoteSnapshot.value != null
+            ) {
+                val ok = ha.executeRemoteCommand(command)
+                _remoteCommandStatus.value = RemoteCommandStatus(
+                    inFlight = null,
+                    lastMessage = if (ok) "${command.label} sent via Home Assistant" else "${command.label} failed on Home Assistant",
+                    isError = !ok,
+                    timestampMs = System.currentTimeMillis()
+                )
+                if (ok) ha.requestKiaUvoRefresh(forceWake = false)
+                return@launch
+            }
+
+            bluelinkClient.executeCommand(command)
+                .onSuccess { msg ->
+                    _remoteCommandStatus.value = RemoteCommandStatus(
+                        inFlight = null,
+                        lastMessage = msg,
+                        isError = false,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                }
+                .onFailure { err ->
+                    _remoteCommandStatus.value = RemoteCommandStatus(
+                        inFlight = null,
+                        lastMessage = err.message ?: "${command.label} failed",
+                        isError = true,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                }
+        }
+    }
+
+    fun signOutBluelink() {
+        bluelinkClient.signOut()
     }
 
     // ---- Classic (paired) Bluetooth devices & in-app pairing ----
@@ -712,6 +964,7 @@ class VehicleRepository private constructor(private val context: Context) {
         transportFlowsMirrorJob?.cancel()
         haCollectorJob?.cancel()
         haClient?.release()
+        combineCollectorJob?.cancel()
         scope.cancel()
     }
 }

@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,12 +42,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ioniq.ble.ObdTransport
+import com.ioniq.bluelink.RemoteCommand
+import com.ioniq.bluelink.RemoteCommandStatus
+import com.ioniq.bluelink.RemoteVehicleSnapshot
+import com.ioniq.bluelink.TelemetrySource
+import com.ioniq.bluelink.WakeCooldownGuard
+import com.ioniq.data.model.VehicleTelemetry
 import com.ioniq.data.repository.VehicleRepository
+import com.ioniq.ha.HomeAssistantClient
 import com.ioniq.ui.VehicleViewModel
-import com.ioniq.ui.theme.IoniqBg
-import com.ioniq.ui.theme.IoniqCyan
-import com.ioniq.ui.theme.IoniqSurfaceHigh
-import com.ioniq.ui.theme.IoniqSurfaceHighest
 import com.ioniq.ui.theme.SpaceGrotesk
 import kotlinx.coroutines.flow.StateFlow
 
@@ -76,7 +82,17 @@ fun HomeScreen(
     val pollFailCount by viewModel.pollFailCount.collectAsState()
     val context = LocalContext.current
 
+    val telemetrySource by viewModel.telemetrySource.collectAsState()
+    val remoteSnapshot by viewModel.remoteSnapshot.collectAsState(initial = null)
+    val bluelinkConfigured by viewModel.bluelinkConfigured.collectAsState()
+    val isRemoteSyncing by viewModel.isRemoteSyncing.collectAsState()
+    val remoteCommandStatus by viewModel.remoteCommandStatus.collectAsState()
+    val haState by viewModel.haState.collectAsState()
+
     val isConnected = connectionState == ObdTransport.ConnectionState.CONNECTED
+
+    val canUseRemote = bluelinkConfigured ||
+        (haState == HomeAssistantClient.HaState.AUTHENTICATED && remoteSnapshot != null)
 
     // Auto-focus the relevant tab when the link state changes (unless user is in Settings).
     LaunchedEffect(connectionState, btReady) {
@@ -88,7 +104,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = IoniqBg,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,7 +148,10 @@ fun HomeScreen(
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = IoniqSurfaceHighest, tonalElevation = 0.dp) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                tonalElevation = 0.dp
+            ) {
                 NavigationBarItem(
                     selected = tab == TAB_TELEMETRY,
                     onClick = { tab = TAB_TELEMETRY },
@@ -166,6 +185,15 @@ fun HomeScreen(
                     pollStatus = pollStatus,
                     pollFailCount = pollFailCount,
                     vehicleState = vehicleState,
+                    telemetrySource = telemetrySource,
+                    remoteSnapshot = remoteSnapshot,
+                    canUseRemote = canUseRemote,
+                    isRemoteSyncing = isRemoteSyncing,
+                    remoteCommandStatus = remoteCommandStatus,
+                    evaluateWakeGuard = viewModel::evaluateWakeCooldown,
+                    onSyncCached = { viewModel.syncRemoteStatus(forceWake = false) },
+                    onForceWake = { viewModel.syncRemoteStatus(forceWake = true) },
+                    onRemoteCommand = viewModel::executeRemoteCommand,
                     onGoToDevices = { tab = TAB_DEVICES }
                 )
                 TAB_DEVICES -> DevicesTab(
@@ -195,11 +223,11 @@ fun HomeScreen(
 
 @Composable
 private fun navItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = IoniqCyan,
-    selectedTextColor = IoniqCyan,
-    indicatorColor = IoniqCyan.copy(alpha = 0.12f),
-    unselectedIconColor = ChipNeutral,
-    unselectedTextColor = ChipNeutral
+    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
 )
 
 // ─────────────────────────── Telemetry tab ───────────────────────────
@@ -211,14 +239,33 @@ private fun TelemetryTab(
     connectionState: ObdTransport.ConnectionState,
     pollStatus: VehicleRepository.PollStatus,
     pollFailCount: Int,
-    vehicleState: com.ioniq.data.model.VehicleTelemetry?,
+    vehicleState: VehicleTelemetry?,
+    telemetrySource: TelemetrySource,
+    remoteSnapshot: RemoteVehicleSnapshot?,
+    canUseRemote: Boolean,
+    isRemoteSyncing: Boolean,
+    remoteCommandStatus: RemoteCommandStatus,
+    evaluateWakeGuard: () -> WakeCooldownGuard.Decision,
+    onSyncCached: () -> Unit,
+    onForceWake: () -> Unit,
+    onRemoteCommand: (RemoteCommand) -> Unit,
     onGoToDevices: () -> Unit
 ) {
     when {
-        isConnected -> TelemetryDashboard(
+        isConnected || vehicleState != null || canUseRemote -> TelemetryDashboard(
             telemetry = vehicleState,
             pollStatus = pollStatus,
             pollFailCount = pollFailCount,
+            telemetrySource = telemetrySource,
+            remoteSnapshot = remoteSnapshot,
+            canUseRemoteControls = canUseRemote,
+            isRemoteSyncing = isRemoteSyncing,
+            remoteCommandStatus = remoteCommandStatus,
+            evaluateWakeGuard = evaluateWakeGuard,
+            onSyncCached = onSyncCached,
+            onForceWake = onForceWake,
+            onRemoteCommand = onRemoteCommand,
+            onConnectObd = onGoToDevices,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -226,7 +273,7 @@ private fun TelemetryTab(
         btReady && connectionState != ObdTransport.ConnectionState.DISCONNECTED -> {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = IoniqCyan)
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(12.dp))
                     Text("Connecting to adapter…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
                 }
@@ -251,11 +298,12 @@ private fun TelemetryTab(
                         color = ChipNeutral
                     )
                     Spacer(Modifier.height(16.dp))
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = onGoToDevices,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                            containerColor = IoniqCyan, contentColor = IoniqBg
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))

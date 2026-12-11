@@ -1,11 +1,14 @@
 package com.ioniq.ha
 
+import com.ioniq.bluelink.RemoteCommand
+import com.ioniq.bluelink.RemoteVehicleSnapshot
 import com.ioniq.data.model.VehicleTelemetry
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import okhttp3.*
 import org.json.JSONObject
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
@@ -18,7 +21,8 @@ import kotlin.math.roundToInt
  */
 class HomeAssistantClient(
     rawUrl: String,                     // e.g. "ws://homeassistant.local:8123/api/websocket" or "http://192.168.50.69:8123"
-    private val longLivedToken: String  // HA long-lived access token
+    private val longLivedToken: String, // HA long-lived access token
+    kiaUvoEntityPrefix: String = ""
 ) {
     enum class HaState { DISCONNECTED, CONNECTING, AUTHENTICATED, ERROR }
 
@@ -38,6 +42,13 @@ class HomeAssistantClient(
 
     private val _incomingCommands = MutableSharedFlow<HaCommand>(replay = 0)
     val incomingCommands: SharedFlow<HaCommand> = _incomingCommands.asSharedFlow()
+
+    private val kiaUvoMapper = HaKiaUvoMapper(kiaUvoEntityPrefix)
+    private val _remoteSnapshot = MutableStateFlow<RemoteVehicleSnapshot?>(null)
+    val remoteSnapshot: StateFlow<RemoteVehicleSnapshot?> = _remoteSnapshot.asStateFlow()
+
+    @Volatile private var getStatesRequestId: Int = -1
+    private val pendingServiceCalls = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
 
     private var reconnectAttempts = 0
     private val maxReconnectAttempts = 15
@@ -244,6 +255,7 @@ class HomeAssistantClient(
                 _state.value = HaState.AUTHENTICATED
                 Timber.i("HA WebSocket authenticated")
                 subscribeToEvents()
+                requestAllStates()
             }
             "auth_invalid" -> {
                 authRejected = true
@@ -253,8 +265,14 @@ class HomeAssistantClient(
             }
             "event" -> parseEvent(json)
             "result" -> {
+                val id = json.optInt("id", -1)
                 val success = json.optBoolean("success", false)
-                Timber.d("HA result: success=$success")
+                if (id == getStatesRequestId && success) {
+                    json.optJSONArray("result")?.let { arr ->
+                        kiaUvoMapper.applyFullStates(arr)?.let { _remoteSnapshot.value = it }
+                    }
+                }
+                pendingServiceCalls.remove(id)?.complete(success)
             }
         }
     }
@@ -265,11 +283,31 @@ class HomeAssistantClient(
             put("type", "subscribe_events")
             put("event_type", "ioniq_command")
         })
+        sendJson(JSONObject().apply {
+            put("id", messageId.getAndIncrement())
+            put("type", "subscribe_events")
+            put("event_type", "state_changed")
+        })
+    }
+
+    fun requestAllStates() {
+        if (_state.value != HaState.AUTHENTICATED) return
+        val id = messageId.getAndIncrement()
+        getStatesRequestId = id
+        sendJson(JSONObject().apply {
+            put("id", id)
+            put("type", "get_states")
+        })
     }
 
     private fun parseEvent(json: JSONObject) {
         val event = json.optJSONObject("event") ?: return
+        val eventType = event.optString("event_type", "")
         val eventdata = event.optJSONObject("data") ?: return
+        if (eventType == "state_changed") {
+            kiaUvoMapper.applyStateChanged(eventdata)?.let { _remoteSnapshot.value = it }
+            return
+        }
         val action = eventdata.optString("action", "")
         val payload = mutableMapOf<String, Any?>()
         eventdata.keys().forEach { key ->
@@ -297,6 +335,76 @@ class HomeAssistantClient(
             put("event_type", "ioniq_telemetry")
             put("event_data", JSONObject(payloadMap))
         })
+    }
+
+    suspend fun callHaService(
+        domain: String,
+        service: String,
+        serviceData: JSONObject = JSONObject(),
+        timeoutMs: Long = 20_000L
+    ): Boolean {
+        if (_state.value != HaState.AUTHENTICATED) return false
+        val id = messageId.getAndIncrement()
+        val deferred = CompletableDeferred<Boolean>()
+        pendingServiceCalls[id] = deferred
+        sendJson(JSONObject().apply {
+            put("id", id)
+            put("type", "call_service")
+            put("domain", domain)
+            put("service", service)
+            put("service_data", serviceData)
+        })
+        return try {
+            withTimeout(timeoutMs) { deferred.await() }
+        } catch (_: Exception) {
+            pendingServiceCalls.remove(id)
+            false
+        }
+    }
+
+    suspend fun requestKiaUvoRefresh(forceWake: Boolean): Boolean {
+        if (_state.value != HaState.AUTHENTICATED) return false
+        if (!forceWake) {
+            requestAllStates()
+            val entityId = kiaUvoMapper.batteryLevelEntityId ?: return true
+            callHaService("homeassistant", "update_entity", JSONObject().put("entity_id", entityId))
+            delay(1500)
+            requestAllStates()
+            return true
+        }
+        val ok = callHaService("kia_uvo", "force_update", JSONObject())
+        if (ok) {
+            delay(2000)
+            requestAllStates()
+        }
+        return ok
+    }
+
+    suspend fun executeRemoteCommand(command: RemoteCommand): Boolean {
+        if (_state.value != HaState.AUTHENTICATED) return false
+        return when (command) {
+            RemoteCommand.Lock -> {
+                val lockId = kiaUvoMapper.lockEntityId
+                if (lockId != null) callHaService("lock", "lock", JSONObject().put("entity_id", lockId))
+                else callHaService("kia_uvo", "lock")
+            }
+            RemoteCommand.Unlock -> {
+                val lockId = kiaUvoMapper.lockEntityId
+                if (lockId != null) callHaService("lock", "unlock", JSONObject().put("entity_id", lockId))
+                else callHaService("kia_uvo", "unlock")
+            }
+            is RemoteCommand.StartClimate -> callHaService(
+                "kia_uvo",
+                "start_climate",
+                JSONObject()
+                    .put("climate", true)
+                    .put("temperature", command.targetTempCelsius.toDouble())
+                    .put("defrost", command.defrost)
+            )
+            RemoteCommand.StopClimate -> callHaService("kia_uvo", "stop_climate")
+            RemoteCommand.StartCharge -> callHaService("kia_uvo", "start_charge")
+            RemoteCommand.StopCharge -> callHaService("kia_uvo", "stop_charge")
+        }
     }
 
     private fun sendJson(json: JSONObject) {

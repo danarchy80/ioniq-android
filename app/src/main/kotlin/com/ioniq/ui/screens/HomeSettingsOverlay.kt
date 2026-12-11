@@ -3,6 +3,9 @@ package com.ioniq.ui.screens
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,11 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ioniq.BuildConfig
@@ -56,8 +60,7 @@ import com.ioniq.diag.LogBuffer
 import com.ioniq.diag.SupportEmailSender
 import com.ioniq.ha.HomeAssistantClient.HaState
 import com.ioniq.ui.VehicleViewModel
-import com.ioniq.ui.theme.IoniqBg
-import com.ioniq.ui.theme.IoniqSurfaceLowest
+import com.ioniq.ui.theme.ThemeMode
 
 // ─────────────────── Unified Settings Screen ───────────────────
 
@@ -74,16 +77,29 @@ fun SettingsOverlay(
     val transportName by viewModel.connectedTransportName.collectAsState()
     val haState by viewModel.haState.collectAsState()
     val savedHaUrl by viewModel.haConfiguredUrl.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
+    val dynamicColor by viewModel.dynamicColor.collectAsState()
+
+    val bluelinkConfigured by viewModel.bluelinkConfigured.collectAsState()
+    val bluelinkRegion by viewModel.bluelinkRegion.collectAsState()
+    val bluelinkEmail by viewModel.bluelinkEmail.collectAsState()
+    val bluelinkVehicles by viewModel.bluelinkVehicles.collectAsState()
+    val bluelinkSelectedVehicle by viewModel.bluelinkSelectedVehicle.collectAsState()
+    val bluelinkOtpChallenge by viewModel.bluelinkOtpChallenge.collectAsState()
+    val bluelinkAuthError by viewModel.bluelinkAuthError.collectAsState()
+    val bluelinkAuthBusy by viewModel.bluelinkAuthBusy.collectAsState()
+    val bluelinkAuthStatusMessage by viewModel.bluelinkAuthStatusMessage.collectAsState()
 
     var haUrlInput by remember(savedHaUrl) { mutableStateOf(savedHaUrl ?: "") }
     var haTokenInput by remember { mutableStateOf("") }
+    var haPrefixInput by remember { mutableStateOf(viewModel.haEntityPrefix.value) }
     var showToken by remember { mutableStateOf(false) }
     // Destructive credential removal is guarded (locked) by default.
     var unlockHaRemoval by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = IoniqBg,
+        color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         LazyColumn(
@@ -115,7 +131,91 @@ fun SettingsOverlay(
                 }
             }
 
+            // ── Material You Appearance Card ──
+            item { SectionHeader("Appearance") }
+            item {
+                IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 24.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            "Theme Mode",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ChipValue
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                val selected = themeMode == mode
+                                val bgColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                }
+                                val textColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(bgColor)
+                                        .clickable { viewModel.setThemeMode(mode) }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = textColor,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+
+                        if (viewModel.supportsDynamicColor) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        "Wallpaper Dynamic Color",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ChipValue
+                                    )
+                                    Text(
+                                        "Adapt Material You surfaces & accents to your wallpaper",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ChipLabel
+                                    )
+                                }
+                                Switch(
+                                    checked = dynamicColor,
+                                    onCheckedChange = { viewModel.setDynamicColor(it) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // ── Device & App Summary Card ──
+            item { SectionHeader("System Info") }
             item {
                 IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 24.dp) {
                     Column(
@@ -196,12 +296,21 @@ fun SettingsOverlay(
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        OutlinedTextField(
+                            value = haPrefixInput,
+                            onValueChange = { haPrefixInput = it },
+                            label = { Text("kia_uvo Entity Prefix (optional, e.g. ioniq_5)") },
+                            placeholder = { Text("ioniq_5") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
                         val canSave = haUrlInput.isNotBlank() &&
                             (haTokenInput.isNotBlank() || !savedHaUrl.isNullOrBlank())
 
                         Button(
                             onClick = {
-                                viewModel.configureHomeAssistant(haUrlInput, haTokenInput)
+                                viewModel.configureHomeAssistant(haUrlInput, haTokenInput, haPrefixInput)
                                 haTokenInput = ""
                                 unlockHaRemoval = false
                             },
@@ -209,8 +318,8 @@ fun SettingsOverlay(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ChipAccent,
-                                contentColor = IoniqBg
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
                             Text("Save & Connect", fontWeight = FontWeight.Bold)
@@ -253,6 +362,28 @@ fun SettingsOverlay(
                 }
             }
 
+            // ── Bluelink Cloud Card ──
+            item {
+                BluelinkSettingsCard(
+                    isConfigured = bluelinkConfigured,
+                    currentRegion = bluelinkRegion,
+                    configuredEmail = bluelinkEmail,
+                    vehicles = bluelinkVehicles,
+                    selectedVehicle = bluelinkSelectedVehicle,
+                    otpChallenge = bluelinkOtpChallenge,
+                    authError = bluelinkAuthError,
+                    isBusy = bluelinkAuthBusy,
+                    statusMessage = bluelinkAuthStatusMessage,
+                    onSignIn = { region, email, password, pin ->
+                        viewModel.signInBluelink(region, email, password, pin)
+                    },
+                    onSendOtp = { notifyType -> viewModel.sendBluelinkOtp(notifyType) },
+                    onVerifyOtp = { code -> viewModel.verifyBluelinkOtp(code) },
+                    onSelectVehicle = { id -> viewModel.selectBluelinkVehicle(id) },
+                    onSignOut = { viewModel.signOutBluelink() }
+                )
+            }
+
             // ── Live Diagnostics Log Panel ──
             item {
                 SectionHeader("Recent Logs") {
@@ -270,7 +401,8 @@ fun SettingsOverlay(
 
             item {
                 Surface(
-                    color = IoniqSurfaceLowest,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()

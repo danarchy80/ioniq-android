@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,27 +40,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ioniq.ui.theme.IoniqBg
-import com.ioniq.ui.theme.IoniqBorder
-import com.ioniq.ui.theme.IoniqCyan
-import com.ioniq.ui.theme.IoniqSurface
-import com.ioniq.ui.theme.IoniqSurfaceHigh
-import com.ioniq.ui.theme.IoniqSurfaceHighest
 import com.ioniq.ui.theme.JetBrainsMono
 import kotlin.math.cos
 import kotlin.math.sin
 
 // ─────────────────── IoniqCard ───────────────────
 // M3 tonal surface card: surfaceContainer fill, outlineVariant border.
-// Hero cards use 28dp corners, standard cards 16dp, metric cards 16dp.
 
 @Composable
 fun IoniqCard(
     modifier: Modifier = Modifier,
     contentPadding: androidx.compose.foundation.layout.PaddingValues =
         androidx.compose.foundation.layout.PaddingValues(16.dp),
-    containerColor: Color = IoniqSurface,
-    borderColor: Color = IoniqBorder,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     cornerSize: androidx.compose.ui.unit.Dp = 20.dp,
     content: @Composable () -> Unit
 ) {
@@ -87,8 +79,8 @@ fun StatusPill(
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.35f), CircleShape)
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.38f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -139,7 +131,12 @@ fun SectionHeader(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(4.dp).clip(CircleShape).background(IoniqCyan))
+        Box(
+            Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
         Spacer(Modifier.width(8.dp))
         Text(
             title.uppercase(),
@@ -154,7 +151,6 @@ fun SectionHeader(
 }
 
 // ─────────────────── Metric tile ───────────────────
-// M3 metric widget: 16dp corners, surfaceContainer fill, progress bar at base.
 
 @Composable
 fun MetricTile(
@@ -165,6 +161,7 @@ fun MetricTile(
     modifier: Modifier = Modifier,
     fraction: Float? = null
 ) {
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     IoniqCard(
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
@@ -197,13 +194,12 @@ fun MetricTile(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            // Accent bar (fraction of track lit)
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(IoniqSurfaceHighest)
+                    .background(trackColor)
             ) {
                 Box(
                     Modifier
@@ -227,6 +223,7 @@ fun SocRing(
     size: Int = 200
 ) {
     val fraction = ((soc ?: 0f) / 100f).coerceIn(0f, 1f)
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier = modifier.size(size.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = size * 0.065f
@@ -234,14 +231,14 @@ fun SocRing(
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             // Track
             drawCircle(
-                color = IoniqSurfaceHighest,
+                color = trackColor,
                 radius = r,
                 center = center,
                 style = Stroke(width = stroke)
             )
             // Glow underlay
             drawArc(
-                color = ringColor.copy(alpha = 0.25f),
+                color = ringColor.copy(alpha = 0.22f),
                 startAngle = -90f,
                 sweepAngle = 360f * fraction,
                 useCenter = false,
@@ -317,6 +314,8 @@ fun RadarSweep(
     size: Int = 220,
     active: Boolean = true
 ) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val beamColor = MaterialTheme.colorScheme.primary
     val angle = if (active) {
         val transition = rememberInfiniteTransition(label = "radar")
         val animated by transition.animateFloat(
@@ -337,31 +336,31 @@ fun RadarSweep(
             // Concentric rings
             for (f in listOf(1f, 0.66f, 0.33f)) {
                 drawCircle(
-                    color = IoniqBorder.copy(alpha = 0.9f),
+                    color = gridColor.copy(alpha = 0.9f),
                     radius = rMax * f,
                     center = c,
                     style = Stroke(width = 1.5f)
                 )
             }
             // Cross hairs
-            drawLine(IoniqBorder.copy(alpha = 0.6f), Offset(c.x - rMax, c.y), Offset(c.x + rMax, c.y), 1f)
-            drawLine(IoniqBorder.copy(alpha = 0.6f), Offset(c.x, c.y - rMax), Offset(c.x, c.y + rMax), 1f)
+            drawLine(gridColor.copy(alpha = 0.6f), Offset(c.x - rMax, c.y), Offset(c.x + rMax, c.y), 1f)
+            drawLine(gridColor.copy(alpha = 0.6f), Offset(c.x, c.y - rMax), Offset(c.x, c.y + rMax), 1f)
 
             if (active) {
                 // Rotating sweep beam
                 rotate(degrees = angle, pivot = c) {
                     drawArc(
                         brush = Brush.sweepGradient(
-                            0.0f to IoniqCyan.copy(alpha = 0.0f),
-                            0.85f to IoniqCyan.copy(alpha = 0.0f),
-                            1.0f to IoniqCyan.copy(alpha = 0.55f)
+                            0.0f to beamColor.copy(alpha = 0.0f),
+                            0.85f to beamColor.copy(alpha = 0.0f),
+                            1.0f to beamColor.copy(alpha = 0.55f)
                         ),
                         startAngle = -60f,
                         sweepAngle = 60f,
                         useCenter = true
                     )
                     drawLine(
-                        color = IoniqCyan.copy(alpha = 0.9f),
+                        color = beamColor.copy(alpha = 0.9f),
                         start = c,
                         end = Offset(c.x + rMax, c.y),
                         strokeWidth = 2.5f
@@ -372,13 +371,13 @@ fun RadarSweep(
                 blips.forEach { (aDeg, rFrac) ->
                     val rad = Math.toRadians(aDeg.toDouble()).toFloat()
                     val p = Offset(c.x + rMax * rFrac * cos(rad), c.y + rMax * rFrac * sin(rad))
-                    drawCircle(IoniqCyan.copy(alpha = 0.35f), radius = 10f, center = p)
-                    drawCircle(IoniqCyan, radius = 4f, center = p)
+                    drawCircle(beamColor.copy(alpha = 0.35f), radius = 10f, center = p)
+                    drawCircle(beamColor, radius = 4f, center = p)
                 }
             }
             // Hub
-            drawCircle(IoniqCyan.copy(alpha = if (active) 0.25f else 0.15f), radius = 14f, center = c)
-            drawCircle(IoniqCyan.copy(alpha = if (active) 1f else 0.55f), radius = 6f, center = c)
+            drawCircle(beamColor.copy(alpha = if (active) 0.25f else 0.15f), radius = 14f, center = c)
+            drawCircle(beamColor.copy(alpha = if (active) 1f else 0.55f), radius = 6f, center = c)
         }
     }
 }
@@ -392,6 +391,7 @@ fun EnergyRow(
     tint: Color,
     fraction: Float
 ) {
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -413,7 +413,7 @@ fun EnergyRow(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(CircleShape)
-                .background(IoniqSurfaceHighest)
+                .background(trackColor)
         ) {
             Box(
                 Modifier
@@ -488,7 +488,6 @@ fun CellHeatmap(
                             )
                     )
                 }
-                // pad incomplete last row
                 repeat(columns - row.size) {
                     Box(Modifier.weight(1f).height(16.dp))
                 }
@@ -522,8 +521,8 @@ fun IconPillButton(
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(IoniqSurfaceHigh)
-            .border(1.dp, IoniqBorder, CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
             .size(40.dp)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
@@ -21,11 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ioniq.ui.theme.IoniqSurfaceLow
 
 // ─────────────────── GettingStartedCard ───────────────────
 
@@ -33,7 +30,7 @@ import com.ioniq.ui.theme.IoniqSurfaceLow
 fun GettingStartedCard() {
     IoniqCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = IoniqSurfaceLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         cornerSize = 20.dp
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -67,7 +64,7 @@ fun GettingStartedCard() {
             OnboardingStep(
                 number = 3,
                 title = "Grant app permissions",
-                body = "Allow Bluetooth and Location permissions when prompted. These are needed to scan for and communicate with the adapter."
+                body = "Allow Bluetooth permissions when prompted. These are needed to scan for and communicate with the adapter."
             )
             OnboardingStep(
                 number = 4,
@@ -90,12 +87,12 @@ fun OnboardingStep(number: Int, title: String, body: String) {
             modifier = Modifier
                 .size(28.dp)
                 .clip(CircleShape)
-                .background(ChipAccent),
+                .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 "$number",
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
             )

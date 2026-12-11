@@ -28,8 +28,8 @@ android {
         applicationId = "com.ioniq.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.0.0-beta.21"
+        versionCode = 22
+        versionName = "1.0.0-beta.22"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -106,6 +106,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
     testImplementation("app.cash.turbine:turbine:1.1.0")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation(composeBom)

@@ -102,7 +102,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                IoniqTheme {
+                val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+                val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
+
+                IoniqTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
                     Timber.i("Inside IoniqTheme")
                     Surface(
                         modifier = Modifier.fillMaxSize(),

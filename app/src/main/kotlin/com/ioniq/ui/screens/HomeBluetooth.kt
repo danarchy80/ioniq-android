@@ -40,10 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ioniq.ui.VehicleViewModel
-import com.ioniq.ui.theme.IoniqBg
-import com.ioniq.ui.theme.IoniqCrimson
-import com.ioniq.ui.theme.IoniqSurfaceHigh
-import com.ioniq.ui.theme.IoniqSurfaceLow
 import com.ioniq.ui.theme.JetBrainsMono
 
 // ─────────────────── BluetoothSetupCard ───────────────────
@@ -83,7 +79,10 @@ fun BluetoothSetupCard(onRequestPermissions: () -> Unit, context: android.conten
                 onClick = onRequestPermissions,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ChipAccent, contentColor = IoniqBg)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Icon(Icons.Default.CheckCircle, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -281,7 +280,10 @@ fun ScannerSection(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ChipAccent, contentColor = IoniqBg)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -319,8 +321,8 @@ fun ScannerSection(
 fun ErrorBannerCard(message: String, onDismiss: () -> Unit) {
     IoniqCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = IoniqSurfaceHigh,
-        borderColor = IoniqCrimson.copy(alpha = 0.4f),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        borderColor = ChipBad.copy(alpha = 0.4f),
         cornerSize = 16.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

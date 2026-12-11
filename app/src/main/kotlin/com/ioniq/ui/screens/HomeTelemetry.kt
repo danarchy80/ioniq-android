@@ -30,12 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ioniq.ble.ObdTransport
+import com.ioniq.bluelink.RemoteCommand
+import com.ioniq.bluelink.RemoteCommandStatus
+import com.ioniq.bluelink.RemoteVehicleSnapshot
+import com.ioniq.bluelink.TelemetrySource
+import com.ioniq.bluelink.WakeCooldownGuard
 import com.ioniq.data.model.ChargingState
 import com.ioniq.data.model.VehicleTelemetry
 import com.ioniq.data.repository.VehicleRepository
-import com.ioniq.ui.theme.IoniqBorder
-import com.ioniq.ui.theme.IoniqSurfaceHigh
-import com.ioniq.ui.theme.IoniqSurfaceHighest
 import com.ioniq.ui.theme.JetBrainsMono
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -116,7 +118,7 @@ fun ConnectionStatusCard(
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
                     color = ChipWarn,
-                    trackColor = IoniqBorder
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
                 )
             }
         }
@@ -150,7 +152,7 @@ fun PollStatusBanner(
     }
     IoniqCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = IoniqSurfaceHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         borderColor = accent.copy(alpha = 0.4f),
         cornerSize = 28.dp
     ) {
@@ -177,22 +179,77 @@ fun TelemetryDashboard(
     telemetry: VehicleTelemetry?,
     pollStatus: VehicleRepository.PollStatus = VehicleRepository.PollStatus.POLLING,
     pollFailCount: Int = 0,
+    telemetrySource: TelemetrySource = TelemetrySource.OBD_LIVE,
+    remoteSnapshot: RemoteVehicleSnapshot? = null,
+    canUseRemoteControls: Boolean = false,
+    isRemoteSyncing: Boolean = false,
+    remoteCommandStatus: RemoteCommandStatus = RemoteCommandStatus(),
+    evaluateWakeGuard: () -> WakeCooldownGuard.Decision = { WakeCooldownGuard.Decision.Allowed },
+    onSyncCached: () -> Unit = {},
+    onForceWake: () -> Unit = {},
+    onRemoteCommand: (RemoteCommand) -> Unit = {},
+    onConnectObd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val updatedEpochMs = remoteSnapshot?.vehicleUpdatedEpochMs ?: telemetry?.timestamp
+
     if (telemetry == null) {
-        Column(modifier = modifier.fillMaxSize()) {
-            if (pollStatus != VehicleRepository.PollStatus.POLLING) {
-                PollStatusBanner(pollStatus, pollFailCount)
-                Spacer(Modifier.height(16.dp))
-            }
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 48.dp),
-                contentAlignment = Alignment.Center
+        if (canUseRemoteControls) {
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = ChipAccent)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
+                item {
+                    TelemetrySourceBanner(
+                        source = telemetrySource,
+                        updatedEpochMs = updatedEpochMs,
+                        isSyncing = isRemoteSyncing,
+                        canSyncRemote = canUseRemoteControls,
+                        onSyncCached = onSyncCached,
+                        onConnectObd = onConnectObd
+                    )
+                }
+                if (telemetrySource != TelemetrySource.OBD_LIVE && canUseRemoteControls) {
+                    item {
+                        RemoteControlsCard(
+                            snapshot = remoteSnapshot,
+                            commandStatus = remoteCommandStatus,
+                            isSyncing = isRemoteSyncing,
+                            evaluateWakeGuard = evaluateWakeGuard,
+                            onCommand = onRemoteCommand,
+                            onForceWake = onForceWake
+                        )
+                    }
+                }
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = ChipAccent)
+                            Spacer(Modifier.height(12.dp))
+                            Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(modifier = modifier.fillMaxSize()) {
+                if (pollStatus != VehicleRepository.PollStatus.POLLING) {
+                    PollStatusBanner(pollStatus, pollFailCount)
+                    Spacer(Modifier.height(16.dp))
+                }
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = ChipAccent)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
+                    }
                 }
             }
         }
@@ -204,7 +261,18 @@ fun TelemetryDashboard(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
-        if (pollStatus != VehicleRepository.PollStatus.POLLING) {
+        item {
+            TelemetrySourceBanner(
+                source = telemetrySource,
+                updatedEpochMs = updatedEpochMs,
+                isSyncing = isRemoteSyncing,
+                canSyncRemote = canUseRemoteControls,
+                onSyncCached = onSyncCached,
+                onConnectObd = onConnectObd
+            )
+        }
+
+        if (telemetrySource == TelemetrySource.OBD_LIVE && pollStatus != VehicleRepository.PollStatus.POLLING) {
             item { PollStatusBanner(pollStatus, pollFailCount) }
         }
 
@@ -227,6 +295,20 @@ fun TelemetryDashboard(
                         color = ChipNeutral
                     )
                 }
+            }
+        }
+
+        // ── Remote controls (guarded) ──
+        if (telemetrySource != TelemetrySource.OBD_LIVE && canUseRemoteControls) {
+            item {
+                RemoteControlsCard(
+                    snapshot = remoteSnapshot,
+                    commandStatus = remoteCommandStatus,
+                    isSyncing = isRemoteSyncing,
+                    evaluateWakeGuard = evaluateWakeGuard,
+                    onCommand = onRemoteCommand,
+                    onForceWake = onForceWake
+                )
             }
         }
 
