@@ -3,19 +3,19 @@ package com.ioniq.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -93,42 +93,17 @@ private val CyanKineticDarkColorScheme = darkColorScheme(
     inverseOnSurface = Color(0xFF2F3131),
 )
 
-private val CyanKineticLightColorScheme = lightColorScheme(
+private val CyanKineticLightColorScheme = expressiveLightColorScheme().copy(
     primary = Color(0xFF006874),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF9EEFFD),
     onPrimaryContainer = Color(0xFF001F24),
-    inversePrimary = Color(0xFF4FD8EB),
     secondary = Color(0xFF4A6267),
-    onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFCDE7EC),
     onSecondaryContainer = Color(0xFF051F23),
     tertiary = Color(0xFF006D43),
-    onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFF92F7BC),
     onTertiaryContainer = Color(0xFF002111),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF5FAFB),
-    onBackground = Color(0xFF171D1E),
-    surface = Color(0xFFF5FAFB),
-    onSurface = Color(0xFF171D1E),
-    surfaceVariant = Color(0xFFDBE4E6),
-    onSurfaceVariant = Color(0xFF3F484A),
-    surfaceDim = Color(0xFFD5DBDC),
-    surfaceBright = Color(0xFFF5FAFB),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEFF5F6),
-    surfaceContainer = Color(0xFFE9EFF0),
-    surfaceContainerHigh = Color(0xFFE3E9EA),
-    surfaceContainerHighest = Color(0xFFDEE3E5),
-    surfaceTint = Color(0xFF006874),
-    outline = Color(0xFF6F797A),
-    outlineVariant = Color(0xFFBFC8CA),
-    inverseSurface = Color(0xFF2B3133),
-    inverseOnSurface = Color(0xFFECF2F3),
 )
 
 // ─────────────────── Fonts & Typography ───────────────────
@@ -147,19 +122,19 @@ val SpaceGrotesk = FontFamily(
 private val IoniqTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold,
-        fontSize = 56.sp, lineHeight = 64.sp, letterSpacing = (-1.5).sp
+        fontSize = 64.sp, lineHeight = 68.sp, letterSpacing = (-1.5).sp
     ),
     displayMedium = TextStyle(
         fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold,
-        fontSize = 40.sp, lineHeight = 48.sp, letterSpacing = (-1).sp
+        fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1).sp
     ),
     headlineLarge = TextStyle(
         fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold,
-        fontSize = 28.sp, lineHeight = 36.sp
+        fontSize = 30.sp, lineHeight = 36.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold,
-        fontSize = 22.sp, lineHeight = 28.sp
+        fontSize = 24.sp, lineHeight = 28.sp
     ),
     headlineSmall = TextStyle(
         fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium,
@@ -205,6 +180,12 @@ private val IoniqTypography = Typography(
 
 // ─────────────────── Material You Theme Root ───────────────────
 
+fun resolveIsDarkTheme(themeMode: ThemeMode, systemDark: Boolean): Boolean = when (themeMode) {
+    ThemeMode.SYSTEM -> systemDark
+    ThemeMode.DARK -> true
+    ThemeMode.LIGHT -> false
+}
+
 @Composable
 fun IoniqTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -212,11 +193,7 @@ fun IoniqTheme(
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (themeMode) {
-        ThemeMode.SYSTEM -> systemDark
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-    }
+    val isDark = resolveIsDarkTheme(themeMode, systemDark)
 
     val context = LocalContext.current
     val colorScheme = when {
@@ -233,10 +210,6 @@ fun IoniqTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
-            @Suppress("DEPRECATION")
-            window.statusBarColor = colorScheme.background.toArgb()
-            @Suppress("DEPRECATION")
-            window.navigationBarColor = colorScheme.surfaceContainerHighest.toArgb()
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !isDark
             controller.isAppearanceLightNavigationBars = !isDark
@@ -244,8 +217,10 @@ fun IoniqTheme(
     }
 
     CompositionLocalProvider(LocalIoniqSemanticColors provides semanticColors) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            shapes = IoniqExpressiveShapes,
             typography = IoniqTypography,
             content = content
         )

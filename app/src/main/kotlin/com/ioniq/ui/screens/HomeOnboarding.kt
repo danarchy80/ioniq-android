@@ -1,8 +1,10 @@
 package com.ioniq.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,65 +53,74 @@ fun GettingStartedCard() {
             }
             Spacer(Modifier.height(16.dp))
 
-            OnboardingStep(
-                number = 1,
-                title = "Plug in your OBD-II adapter",
-                body = "Insert the BLE OBD-II dongle into the port under your dashboard (usually on the driver's side, below the steering wheel)."
-            )
-            OnboardingStep(
-                number = 2,
-                title = "Pair via Bluetooth",
-                body = "Go to Bluetooth Settings → Pair new device. Look for a name containing \"OBD\", \"ELM\", \"Vgate\", or \"VEEPEAK\". Default PIN is usually 1234 or 0000."
-            )
-            OnboardingStep(
-                number = 3,
-                title = "Grant app permissions",
-                body = "Allow Bluetooth permissions when prompted. These are needed to scan for and communicate with the adapter."
-            )
-            OnboardingStep(
-                number = 4,
-                title = "Tap \"Scan\" and connect",
-                body = "Return to the app, press Scan for OBD-II Adapters, and tap on your adapter when it appears. The app will begin polling vehicle data automatically."
-            )
-            OnboardingStep(
-                number = 5,
-                title = "View live telemetry",
-                body = "Once connected, the dashboard shows your State of Charge, battery voltage, temperature, charging power, and cell voltages in real time."
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                OnboardingStep(
+                    index = 0,
+                    title = "Plug in your OBD-II adapter",
+                    body = "Insert the BLE OBD-II dongle into the port under your dashboard (usually on the driver's side, below the steering wheel)."
+                )
+                OnboardingStep(
+                    index = 1,
+                    title = "Pair via Bluetooth",
+                    body = "Go to Bluetooth Settings → Pair new device. Look for a name containing \"OBD\", \"ELM\", \"Vgate\", or \"VEEPEAK\". Default PIN is usually 1234 or 0000."
+                )
+                OnboardingStep(
+                    index = 2,
+                    title = "Grant app permissions",
+                    body = "Allow Bluetooth permissions when prompted. These are needed to scan for and communicate with the adapter."
+                )
+                OnboardingStep(
+                    index = 3,
+                    title = "Tap \"Scan\" and connect",
+                    body = "Return to the app, press Scan for OBD-II Adapters, and tap on your adapter when it appears. The app will begin polling vehicle data automatically."
+                )
+                OnboardingStep(
+                    index = 4,
+                    title = "View live telemetry",
+                    body = "Once connected, the dashboard shows your State of Charge, battery voltage, temperature, charging power, and cell voltages in real time."
+                )
+            }
         }
     }
 }
 
 @Composable
-fun OnboardingStep(number: Int, title: String, body: String) {
-    Row(modifier = Modifier.padding(vertical = 6.dp)) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "$number",
-                color = MaterialTheme.colorScheme.onPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = ChipValue
-            )
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = ChipLabel
-            )
+fun OnboardingStep(index: Int, title: String, body: String, count: Int = 5) {
+    SegmentedCardItem(
+        index = index,
+        count = count,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "${index + 1}",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ChipValue
+                )
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ChipLabel
+                )
+            }
         }
     }
 }

@@ -1,7 +1,9 @@
 package com.ioniq.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,14 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Power
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +101,7 @@ fun ConnectionStatusCard(
                 if (canStop && onDisconnect != null) {
                     androidx.compose.material3.OutlinedButton(
                         onClick = onDisconnect,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        shapes = ButtonDefaults.shapes(),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text("Disconnect", style = MaterialTheme.typography.labelSmall, color = ChipBad)
@@ -106,7 +109,7 @@ fun ConnectionStatusCard(
                 } else if (state == ObdTransport.ConnectionState.DISCONNECTED && canReconnect && onReconnect != null) {
                     androidx.compose.material3.OutlinedButton(
                         onClick = onReconnect,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        shapes = ButtonDefaults.shapes(),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text("Reconnect", style = MaterialTheme.typography.labelSmall, color = ChipAccent)
@@ -115,7 +118,7 @@ fun ConnectionStatusCard(
             }
             if (isReconnecting) {
                 Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
                     color = ChipWarn,
                     trackColor = MaterialTheme.colorScheme.outlineVariant
@@ -197,8 +200,8 @@ fun TelemetryDashboard(
         if (canUseRemoteControls) {
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)
             ) {
                 item {
                     TelemetrySourceBanner(
@@ -223,16 +226,10 @@ fun TelemetryDashboard(
                     }
                 }
                 item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = ChipAccent)
-                            Spacer(Modifier.height(12.dp))
-                            Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
-                        }
-                    }
+                    ExpressiveLoadingState(
+                        "Waiting for first vehicle reading…",
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp)
+                    )
                 }
             }
         } else {
@@ -241,16 +238,10 @@ fun TelemetryDashboard(
                     PollStatusBanner(pollStatus, pollFailCount)
                     Spacer(Modifier.height(16.dp))
                 }
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = ChipAccent)
-                        Spacer(Modifier.height(12.dp))
-                        Text("Waiting for first reading…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
-                    }
-                }
+                ExpressiveLoadingState(
+                    "Waiting for first vehicle reading…",
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 48.dp)
+                )
             }
         }
         return
@@ -258,8 +249,8 @@ fun TelemetryDashboard(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)
     ) {
         item {
             TelemetrySourceBanner(
@@ -276,26 +267,9 @@ fun TelemetryDashboard(
             item { PollStatusBanner(pollStatus, pollFailCount) }
         }
 
-        // ── Hero: SOC ring + charging state (28dp corners) ──
+        // ── Hero: asymmetric ExpressiveHeroCard ──
         item {
-            IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    SocRing(soc = telemetry.soc, ringColor = socColor(telemetry.soc), size = 210)
-                    Spacer(Modifier.height(14.dp))
-                    val (chipLabel, chipColor, chipIcon) = chargingChip(telemetry.chargingState)
-                    StatusPill(text = chipLabel, color = chipColor, icon = chipIcon)
-                    Spacer(Modifier.height(10.dp))
-                    val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                    Text(
-                        "UPDATED ${timeFormat.format(Date(telemetry.timestamp))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ChipNeutral
-                    )
-                }
-            }
+            ExpressiveHeroCard(telemetry = telemetry, source = telemetrySource)
         }
 
         // ── Remote controls (guarded) ──
@@ -376,46 +350,37 @@ fun TelemetryDashboard(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            label = "EVSE Max",
-                            value = telemetry.evseMaxPowerKw?.let { "%.0f".format(it) } ?: "—",
-                            unit = "kW",
-                            tint = ChipWarn,
-                            modifier = Modifier.weight(1f),
-                            fraction = telemetry.evseMaxPowerKw?.let { (it / 350f).coerceIn(0f, 1f) }
-                        )
-                        MetricTile(
-                            label = "BMS Target",
-                            value = (telemetry.bmsTargetVoltage?.let { v ->
-                                telemetry.bmsTargetCurrent?.let { a -> "%.0f".format(v * a / 1000f) }
-                            }) ?: "—",
-                            unit = "kW",
-                            tint = ChipAccent,
-                            modifier = Modifier.weight(1f),
-                            fraction = telemetry.bmsTargetCurrent?.let { (it / 400f).coerceIn(0f, 1f) }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            label = "Time Left",
-                            value = telemetry.chargeTimeRemainingMin?.let {
-                                if (it >= 60) "${it / 60}h %02dm".format(it % 60) else "${it}m"
-                            } ?: "—",
-                            unit = "",
-                            tint = ChipGood,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Session Energy",
-                            value = telemetry.evseSessionEnergyKwh?.let { "%.1f".format(it) } ?: "—",
-                            unit = "kWh",
-                            tint = ChipGood,
-                            modifier = Modifier.weight(1f),
-                            fraction = telemetry.evseSessionEnergyKwh?.let { (it / 100f).coerceIn(0f, 1f) }
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SegmentedMetric(index = 0, count = 4, metric = SegMetric(
+                        label = "EVSE Max",
+                        value = telemetry.evseMaxPowerKw?.let { "%.0f".format(it) } ?: "—",
+                        unit = "kW",
+                        tint = ChipWarn,
+                        fraction = telemetry.evseMaxPowerKw?.let { (it / 350f).coerceIn(0f, 1f) }
+                    ))
+                    SegmentedMetric(index = 1, count = 4, metric = SegMetric(
+                        label = "BMS Target",
+                        value = (telemetry.bmsTargetVoltage?.let { v ->
+                            telemetry.bmsTargetCurrent?.let { a -> "%.0f".format(v * a / 1000f) }
+                        }) ?: "—",
+                        unit = "kW",
+                        tint = ChipAccent,
+                        fraction = telemetry.bmsTargetCurrent?.let { (it / 400f).coerceIn(0f, 1f) }
+                    ))
+                    SegmentedMetric(index = 2, count = 4, metric = SegMetric(
+                        label = "Time Left",
+                        value = telemetry.chargeTimeRemainingMin?.let {
+                            if (it >= 60) "${it / 60}h %02dm".format(it % 60) else "${it}m"
+                        } ?: "—",
+                        tint = ChipGood
+                    ))
+                    SegmentedMetric(index = 3, count = 4, metric = SegMetric(
+                        label = "Session Energy",
+                        value = telemetry.evseSessionEnergyKwh?.let { "%.1f".format(it) } ?: "—",
+                        unit = "kWh",
+                        tint = ChipGood,
+                        fraction = telemetry.evseSessionEnergyKwh?.let { (it / 100f).coerceIn(0f, 1f) }
+                    ))
                     if (telemetry.evseMaxVoltage != null && telemetry.evseMaxCurrent != null) {
                         Text(
                             "EVSE HANDSHAKE ${"%.0f".format(telemetry.evseMaxVoltage)} V · ${"%.0f".format(telemetry.evseMaxCurrent)} A",
@@ -523,84 +488,73 @@ fun TelemetryDashboard(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (telemetry.soh != null || telemetry.bmsSoc != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            MetricTile(
-                                label = "State of Health",
-                                value = telemetry.soh?.let { "%.1f".format(it) } ?: "—",
-                                unit = "%",
-                                tint = when {
-                                    telemetry.soh == null -> ChipNeutral
-                                    telemetry.soh >= 90f -> ChipGood
-                                    telemetry.soh >= 80f -> ChipWarn
-                                    else -> ChipBad
-                                },
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.soh?.let { (it / 100f).coerceIn(0f, 1f) }
-                            )
-                            MetricTile(
-                                label = "BMS Raw SOC",
-                                value = telemetry.bmsSoc?.let { "%.1f".format(it) } ?: "—",
-                                unit = "%",
-                                tint = socColor(telemetry.bmsSoc),
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.bmsSoc?.let { (it / 100f).coerceIn(0f, 1f) }
-                            )
-                        }
-                    }
-                    if (telemetry.remainingEnergyKwh != null || telemetry.usableCapacityKwh != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            MetricTile(
-                                label = "Remaining",
-                                value = telemetry.remainingEnergyKwh?.let { "%.1f".format(it) } ?: "—",
-                                unit = "kWh",
-                                tint = ChipAccent,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.remainingEnergyKwh?.let {
-                                    val cap = telemetry.usableCapacityKwh ?: 77.4f
-                                    (it / cap).coerceIn(0f, 1f)
-                                }
-                            )
-                            MetricTile(
-                                label = "Usable Capacity",
-                                value = telemetry.usableCapacityKwh?.let { "%.1f".format(it) } ?: "—",
-                                unit = "kWh",
-                                tint = ChipGood,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.usableCapacityKwh?.let { (it / 84f).coerceIn(0f, 1f) }
-                            )
-                        }
-                    }
-                    if (telemetry.maxChargePowerKw != null || telemetry.maxDischargePowerKw != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            MetricTile(
-                                label = "Max Charge Limit",
-                                value = telemetry.maxChargePowerKw?.let { "%.0f".format(it) } ?: "—",
-                                unit = "kW",
-                                tint = ChipGood,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.maxChargePowerKw?.let { (it / 260f).coerceIn(0f, 1f) }
-                            )
-                            MetricTile(
-                                label = "Max Discharge",
-                                value = telemetry.maxDischargePowerKw?.let { "%.0f".format(it) } ?: "—",
-                                unit = "kW",
-                                tint = ChipAccent,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.maxDischargePowerKw?.let { (it / 300f).coerceIn(0f, 1f) }
-                            )
-                        }
-                    }
-                    telemetry.isolationResistanceKohm?.let { iso ->
-                        MetricTile(
-                            label = "HV Isolation Resistance",
-                            value = "%,d".format(iso),
-                            unit = "kΩ",
-                            tint = if (iso >= 500) ChipGood else if (iso >= 100) ChipWarn else ChipBad,
-                            modifier = Modifier.fillMaxWidth(),
-                            fraction = (iso / 2000f).coerceIn(0f, 1f)
-                        )
+                val soh = telemetry.soh
+                val bmsSoc = telemetry.bmsSoc
+                val remaining = telemetry.remainingEnergyKwh
+                val capacity = telemetry.usableCapacityKwh
+                val maxCharge = telemetry.maxChargePowerKw
+                val maxDischarge = telemetry.maxDischargePowerKw
+                val isolation = telemetry.isolationResistanceKohm
+                val bmsTint = socColor(bmsSoc)
+
+                val metrics = mutableListOf<SegMetric>()
+                if (soh != null) metrics.add(SegMetric(
+                    label = "State of Health",
+                    value = "%.1f".format(soh),
+                    unit = "%",
+                    tint = when {
+                        soh >= 90f -> ChipGood
+                        soh >= 80f -> ChipWarn
+                        else -> ChipBad
+                    },
+                    fraction = (soh / 100f).coerceIn(0f, 1f)
+                ))
+                if (bmsSoc != null) metrics.add(SegMetric(
+                    label = "BMS Raw SOC",
+                    value = "%.1f".format(bmsSoc),
+                    unit = "%",
+                    tint = bmsTint,
+                    fraction = (bmsSoc / 100f).coerceIn(0f, 1f)
+                ))
+                if (remaining != null) metrics.add(SegMetric(
+                    label = "Remaining",
+                    value = "%.1f".format(remaining),
+                    unit = "kWh",
+                    tint = ChipAccent,
+                    fraction = (remaining / (capacity ?: 77.4f)).coerceIn(0f, 1f)
+                ))
+                if (capacity != null) metrics.add(SegMetric(
+                    label = "Usable Capacity",
+                    value = "%.1f".format(capacity),
+                    unit = "kWh",
+                    tint = ChipGood,
+                    fraction = (capacity / 84f).coerceIn(0f, 1f)
+                ))
+                if (maxCharge != null) metrics.add(SegMetric(
+                    label = "Max Charge Limit",
+                    value = "%.0f".format(maxCharge),
+                    unit = "kW",
+                    tint = ChipGood,
+                    fraction = (maxCharge / 260f).coerceIn(0f, 1f)
+                ))
+                if (maxDischarge != null) metrics.add(SegMetric(
+                    label = "Max Discharge",
+                    value = "%.0f".format(maxDischarge),
+                    unit = "kW",
+                    tint = ChipAccent,
+                    fraction = (maxDischarge / 300f).coerceIn(0f, 1f)
+                ))
+                if (isolation != null) metrics.add(SegMetric(
+                    label = "HV Isolation Resistance",
+                    value = "%,d".format(isolation),
+                    unit = "kΩ",
+                    tint = if (isolation >= 500) ChipGood else if (isolation >= 100) ChipWarn else ChipBad,
+                    fraction = (isolation / 2000f).coerceIn(0f, 1f)
+                ))
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    metrics.forEachIndexed { idx, m ->
+                        SegmentedMetric(index = idx, count = metrics.size, metric = m)
                     }
                 }
             }
@@ -633,77 +587,59 @@ fun TelemetryDashboard(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (speedKmh != null || telemetry.clusterRange != null || telemetry.odometer != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            MetricTile(
-                                label = "Speed",
-                                value = speedKmh?.let { "%.0f".format(it) } ?: "—",
-                                unit = "km/h",
-                                tint = ChipAccent,
-                                modifier = Modifier.weight(1f),
-                                fraction = speedKmh?.let { (it / 185f).coerceIn(0f, 1f) }
-                            )
-                            if (telemetry.clusterRange != null) {
-                                MetricTile(
-                                    label = "Est. Range",
-                                    value = "${telemetry.clusterRange}",
-                                    unit = "km",
-                                    tint = ChipGood,
-                                    modifier = Modifier.weight(1f),
-                                    fraction = (telemetry.clusterRange / 500f).coerceIn(0f, 1f)
-                                )
-                            } else {
-                                MetricTile(
-                                    label = "Odometer",
-                                    value = telemetry.odometer?.let { "%,.0f".format(it) } ?: "—",
-                                    unit = "km",
-                                    tint = ChipNeutral,
-                                    modifier = Modifier.weight(1f),
-                                    fraction = 0.5f
-                                )
-                            }
-                        }
-                    }
-                    if (telemetry.motorStatorTemp != null || telemetry.motorInverterTemp != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            MetricTile(
-                                label = "Motor Stator",
-                                value = telemetry.motorStatorTemp?.let { "%.0f".format(it) } ?: "—",
-                                unit = "°C",
-                                tint = if ((telemetry.motorStatorTemp ?: 0f) > 110f) ChipWarn else ChipGood,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.motorStatorTemp?.let { ((it + 20f) / 160f).coerceIn(0f, 1f) }
-                            )
-                            MetricTile(
-                                label = "Inverter",
-                                value = telemetry.motorInverterTemp?.let { "%.0f".format(it) } ?: "—",
-                                unit = "°C",
-                                tint = if ((telemetry.motorInverterTemp ?: 0f) > 85f) ChipWarn else ChipGood,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.motorInverterTemp?.let { ((it + 20f) / 130f).coerceIn(0f, 1f) }
-                            )
-                        }
-                    }
-                    if (telemetry.hvacCabinTemp != null || telemetry.odometer != null && telemetry.clusterRange != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            MetricTile(
-                                label = "Cabin Temp",
-                                value = telemetry.hvacCabinTemp?.let { "%.1f".format(it) } ?: "—",
-                                unit = "°C",
-                                tint = ChipAccent,
-                                modifier = Modifier.weight(1f),
-                                fraction = telemetry.hvacCabinTemp?.let { ((it + 10f) / 50f).coerceIn(0f, 1f) }
-                            )
-                            MetricTile(
-                                label = "Odometer",
-                                value = telemetry.odometer?.let { "%,.0f".format(it) } ?: "—",
-                                unit = "km",
-                                tint = ChipNeutral,
-                                modifier = Modifier.weight(1f),
-                                fraction = 0.5f
-                            )
-                        }
+                val range = telemetry.clusterRange
+                val odometer = telemetry.odometer
+                val stator = telemetry.motorStatorTemp
+                val inverter = telemetry.motorInverterTemp
+                val cabin = telemetry.hvacCabinTemp
+
+                val metrics = mutableListOf<SegMetric>()
+                if (speedKmh != null) metrics.add(SegMetric(
+                    label = "Speed",
+                    value = "%.0f".format(speedKmh),
+                    unit = "km/h",
+                    tint = ChipAccent,
+                    fraction = (speedKmh / 185f).coerceIn(0f, 1f)
+                ))
+                if (range != null) metrics.add(SegMetric(
+                    label = "Est. Range",
+                    value = "$range",
+                    unit = "km",
+                    tint = ChipGood,
+                    fraction = (range / 500f).coerceIn(0f, 1f)
+                ))
+                if (odometer != null) metrics.add(SegMetric(
+                    label = "Odometer",
+                    value = "%,.0f".format(odometer),
+                    unit = "km",
+                    tint = ChipNeutral,
+                    fraction = 0.5f
+                ))
+                if (stator != null) metrics.add(SegMetric(
+                    label = "Motor Stator",
+                    value = "%.0f".format(stator),
+                    unit = "°C",
+                    tint = if (stator > 110f) ChipWarn else ChipGood,
+                    fraction = ((stator + 20f) / 160f).coerceIn(0f, 1f)
+                ))
+                if (inverter != null) metrics.add(SegMetric(
+                    label = "Inverter",
+                    value = "%.0f".format(inverter),
+                    unit = "°C",
+                    tint = if (inverter > 85f) ChipWarn else ChipGood,
+                    fraction = ((inverter + 20f) / 130f).coerceIn(0f, 1f)
+                ))
+                if (cabin != null) metrics.add(SegMetric(
+                    label = "Cabin Temp",
+                    value = "%.1f".format(cabin),
+                    unit = "°C",
+                    tint = ChipAccent,
+                    fraction = ((cabin + 10f) / 50f).coerceIn(0f, 1f)
+                ))
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    metrics.forEachIndexed { idx, m ->
+                        SegmentedMetric(index = idx, count = metrics.size, metric = m)
                     }
                 }
             }
@@ -822,39 +758,29 @@ fun TelemetryDashboard(
         if (telemetry.acChargeCount != null || telemetry.dcChargeCount != null) {
             item { SectionHeader("Lifetime Charging") }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            label = "AC Sessions",
-                            value = telemetry.acChargeCount?.toString() ?: "—",
-                            unit = "",
-                            tint = ChipAccent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "AC Energy",
-                            value = telemetry.acChargeEnergyKwh?.let { "%,d".format(it) } ?: "—",
-                            unit = "kWh",
-                            tint = ChipAccent,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            label = "DC Sessions",
-                            value = telemetry.dcChargeCount?.toString() ?: "—",
-                            unit = "",
-                            tint = ChipWarn,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "DC Energy",
-                            value = telemetry.dcChargeEnergyKwh?.let { "%,d".format(it) } ?: "—",
-                            unit = "kWh",
-                            tint = ChipWarn,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SegmentedMetric(index = 0, count = 4, metric = SegMetric(
+                        label = "AC Sessions",
+                        value = telemetry.acChargeCount?.toString() ?: "—",
+                        tint = ChipAccent
+                    ))
+                    SegmentedMetric(index = 1, count = 4, metric = SegMetric(
+                        label = "AC Energy",
+                        value = telemetry.acChargeEnergyKwh?.let { "%,d".format(it) } ?: "—",
+                        unit = "kWh",
+                        tint = ChipAccent
+                    ))
+                    SegmentedMetric(index = 2, count = 4, metric = SegMetric(
+                        label = "DC Sessions",
+                        value = telemetry.dcChargeCount?.toString() ?: "—",
+                        tint = ChipWarn
+                    ))
+                    SegmentedMetric(index = 3, count = 4, metric = SegMetric(
+                        label = "DC Energy",
+                        value = telemetry.dcChargeEnergyKwh?.let { "%,d".format(it) } ?: "—",
+                        unit = "kWh",
+                        tint = ChipWarn
+                    ))
                 }
             }
         }
@@ -883,6 +809,172 @@ fun TelemetryDashboard(
                         fraction = (discharged ?: 0f) / scale
                     )
                 }
+            }
+        }
+    }
+}
+
+// ─────────────────── Segmented telemetry metric ───────────────────
+
+private data class SegMetric(
+    val label: String,
+    val value: String,
+    val unit: String = "",
+    val tint: Color,
+    val fraction: Float? = null
+)
+
+@Composable
+private fun SegmentedMetric(
+    index: Int,
+    count: Int,
+    metric: SegMetric
+) {
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val fill = (metric.fraction ?: 0.35f).coerceIn(0.02f, 1f)
+    SegmentedCardItem(
+        index = index,
+        count = count,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Column {
+            Text(
+                metric.label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = ChipLabel,
+                letterSpacing = 1.5.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    metric.value,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = ChipValue
+                )
+                if (metric.unit.isNotEmpty()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        metric.unit,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChipNeutral,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(trackColor)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fill)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(metric.tint)
+                )
+            }
+        }
+    }
+}
+
+// ─────────────────── Expressive Hero card ───────────────────
+
+@Composable
+private fun ExpressiveHeroCard(telemetry: VehicleTelemetry, source: TelemetrySource) {
+    val charging = telemetry.chargingState == ChargingState.CHARGING_AC ||
+        telemetry.chargingState == ChargingState.CHARGING_DC
+    val socCol = socColor(telemetry.soc)
+    val (chipLabel, chipColor, chipIcon) = chargingChip(telemetry.chargingState)
+    val containerColor = if (charging) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val socProgress = ((telemetry.soc ?: 0f) / 100f).coerceIn(0f, 1f)
+
+    IoniqCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerSize = 32.dp,
+        containerColor = containerColor,
+        borderColor = socCol.copy(alpha = 0.45f),
+        contentPadding = PaddingValues(22.dp)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    StatusPill(text = chipLabel, color = chipColor, icon = chipIcon)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "${telemetry.soc?.toInt() ?: "—"}%",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = socCol
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val chargePower = telemetry.chargePower
+                    val range = telemetry.clusterRange?.let { "$it km range" } ?: "Range —"
+                    val power = if (chargePower != null && chargePower != 0f) {
+                        " · ${"%.1f kW".format(chargePower)}"
+                    } else ""
+                    Text(
+                        range + power,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ChipValue
+                    )
+                }
+                SocRing(
+                    soc = telemetry.soc,
+                    ringColor = socCol,
+                    size = 126,
+                    showCenterLabel = false,
+                    centerContent = {
+                        ExpressiveShapeBadge(
+                            icon = chipIcon,
+                            tint = socCol,
+                            badgeShape = when {
+                                charging -> ExpressiveBadgeShape.SOFT_BURST
+                                telemetry.vcuReady == true -> ExpressiveBadgeShape.COOKIE_9
+                                else -> ExpressiveBadgeShape.SUNNY
+                            },
+                            size = 54.dp
+                        )
+                    }
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            if (charging) {
+                LinearWavyProgressIndicator(
+                    progress = { socProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = ChipGood,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                val remainingMin = telemetry.chargeTimeRemainingMin
+                if (remainingMin != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Remaining ~${if (remainingMin >= 60) "${remainingMin / 60}h %02dm".format(remainingMin % 60) else "${remainingMin}m"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChipNeutral
+                    )
+                }
+            } else {
+                EnergyRow(
+                    label = "Pack Charge",
+                    value = telemetry.remainingEnergyKwh?.let { "%.1f kWh".format(it) }
+                        ?: "Updated ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(telemetry.timestamp))}",
+                    tint = socCol,
+                    fraction = socProgress
+                )
             }
         }
     }

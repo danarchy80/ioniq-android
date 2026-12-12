@@ -4,8 +4,6 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,13 +44,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ioniq.BuildConfig
@@ -92,7 +88,8 @@ fun SettingsOverlay(
 
     var haUrlInput by remember(savedHaUrl) { mutableStateOf(savedHaUrl ?: "") }
     var haTokenInput by remember { mutableStateOf("") }
-    var haPrefixInput by remember { mutableStateOf(viewModel.haEntityPrefix.value) }
+    val savedHaPrefix by viewModel.haEntityPrefix.collectAsState()
+    var haPrefixInput by remember(savedHaPrefix) { mutableStateOf(savedHaPrefix) }
     var showToken by remember { mutableStateOf(false) }
     // Destructive credential removal is guarded (locked) by default.
     var unlockHaRemoval by remember { mutableStateOf(false) }
@@ -106,7 +103,7 @@ fun SettingsOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -145,45 +142,12 @@ fun SettingsOverlay(
                             fontWeight = FontWeight.SemiBold,
                             color = ChipValue
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            ThemeMode.entries.forEach { mode ->
-                                val selected = themeMode == mode
-                                val bgColor = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
-                                val textColor = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(bgColor)
-                                        .clickable { viewModel.setThemeMode(mode) }
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = textColor,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                        }
+                        ExpressiveConnectedToggleRow(
+                            options = ThemeMode.entries,
+                            selected = themeMode,
+                            labelFor = { it.label },
+                            onSelect = { viewModel.setThemeMode(it) }
+                        )
 
                         if (viewModel.supportsDynamicColor) {
                             Row(
@@ -316,7 +280,7 @@ fun SettingsOverlay(
                             },
                             enabled = canSave,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(999.dp),
+                            shapes = ButtonDefaults.shapes(),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -350,7 +314,7 @@ fun SettingsOverlay(
                                         unlockHaRemoval = false
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(999.dp)
+                                    shapes = ButtonDefaults.shapes()
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = null, tint = ChipBad, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -390,7 +354,7 @@ fun SettingsOverlay(
                     if (logLines.isNotEmpty()) {
                         OutlinedButton(
                             onClick = { LogBuffer.clearMemory() },
-                            shape = RoundedCornerShape(999.dp),
+                            shapes = ButtonDefaults.shapes(),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
                         ) {
                             Text("Clear View", style = MaterialTheme.typography.labelSmall, color = ChipLabel)
@@ -450,7 +414,7 @@ fun SettingsOverlay(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(999.dp)
+                        shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -462,7 +426,7 @@ fun SettingsOverlay(
                             SupportEmailSender.launch(context, vehicleState)
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(999.dp)
+                        shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))

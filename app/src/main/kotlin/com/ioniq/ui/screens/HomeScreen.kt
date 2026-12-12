@@ -1,33 +1,50 @@
 package com.ioniq.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,6 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -103,25 +124,30 @@ fun HomeScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Ioniq 5",
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 28.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "E-GMP 800V Electric",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            MediumFlexibleTopAppBar(
+                title = {
+                    Text(
+                        "IONIQ 5",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                subtitle = {
+                    Text(
+                        "E-GMP 800V · ${telemetrySource.badgeLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                actions = {
                     if (btReady) {
                         StatusPill(
                             text = when {
@@ -135,45 +161,17 @@ fun HomeScreen(
                                 connectionState == ObdTransport.ConnectionState.CONNECTING || isReconnecting -> ChipWarn
                                 else -> ChipBad
                             },
-                            pulsing = isConnected && !isReconnecting
+                            pulsing = isConnected && !isReconnecting,
+                            modifier = Modifier.padding(end = 12.dp)
                         )
-                        Spacer(Modifier.width(10.dp))
                     }
-                    IconPillButton(
-                        icon = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        onClick = { tab = TAB_SETTINGS }
-                    )
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                tonalElevation = 0.dp
-            ) {
-                NavigationBarItem(
-                    selected = tab == TAB_TELEMETRY,
-                    onClick = { tab = TAB_TELEMETRY },
-                    icon = { Icon(Icons.Default.Speed, contentDescription = null) },
-                    label = { Text("Telemetry", style = MaterialTheme.typography.labelSmall) },
-                    colors = navItemColors()
-                )
-                NavigationBarItem(
-                    selected = tab == TAB_DEVICES,
-                    onClick = { tab = TAB_DEVICES },
-                    icon = { Icon(Icons.Default.Bluetooth, contentDescription = null) },
-                    label = { Text("Devices", style = MaterialTheme.typography.labelSmall) },
-                    colors = navItemColors()
-                )
-                NavigationBarItem(
-                    selected = tab == TAB_SETTINGS,
-                    onClick = { tab = TAB_SETTINGS },
-                    icon = { Icon(Icons.Default.Tune, contentDescription = null) },
-                    label = { Text("Settings", style = MaterialTheme.typography.labelSmall) },
-                    colors = navItemColors()
-                )
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = scrollBehavior
+            )
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
@@ -217,18 +215,155 @@ fun HomeScreen(
                     onDismiss = { tab = TAB_TELEMETRY }
                 )
             }
+
+            ExpressiveFloatingNavDock(
+                selectedTab = tab,
+                isConnected = isConnected,
+                canUseRemote = canUseRemote,
+                btReady = btReady,
+                isScanning = isScanning,
+                onSelectTab = { tab = it },
+                onSyncCached = { viewModel.syncRemoteStatus(forceWake = false) },
+                onToggleScan = { if (isScanning) viewModel.stopScan() else viewModel.startScan() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
         }
     }
 }
 
+// ─────────────────────────── Floating dock ───────────────────────────
+
 @Composable
-private fun navItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-)
+private fun ExpressiveFloatingNavDock(
+    selectedTab: Int,
+    isConnected: Boolean,
+    canUseRemote: Boolean,
+    btReady: Boolean,
+    isScanning: Boolean,
+    onSelectTab: (Int) -> Unit,
+    onSyncCached: () -> Unit,
+    onToggleScan: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val showSyncFab = selectedTab == TAB_TELEMETRY && !isConnected && canUseRemote
+    val showScanFab = selectedTab == TAB_DEVICES && btReady
+
+    val dockItems: @Composable RowScope.() -> Unit = {
+        ExpressiveDockItem(
+            selected = selectedTab == TAB_TELEMETRY,
+            icon = Icons.Default.Speed,
+            label = "Telemetry",
+            onClick = { onSelectTab(TAB_TELEMETRY) }
+        )
+        ExpressiveDockItem(
+            selected = selectedTab == TAB_DEVICES,
+            icon = Icons.Default.Bluetooth,
+            label = "Devices",
+            onClick = { onSelectTab(TAB_DEVICES) }
+        )
+        ExpressiveDockItem(
+            selected = selectedTab == TAB_SETTINGS,
+            icon = Icons.Default.Tune,
+            label = "Settings",
+            onClick = { onSelectTab(TAB_SETTINGS) }
+        )
+    }
+
+    when {
+        showSyncFab -> HorizontalFloatingToolbar(
+            expanded = true,
+            modifier = modifier,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onSyncCached) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Sync cached status")
+                }
+            },
+            content = dockItems
+        )
+        showScanFab -> HorizontalFloatingToolbar(
+            expanded = true,
+            modifier = modifier,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onToggleScan) {
+                    Icon(
+                        if (isScanning) Icons.Default.Stop else Icons.AutoMirrored.Filled.BluetoothSearching,
+                        contentDescription = if (isScanning) "Stop scan" else "Scan"
+                    )
+                }
+            },
+            content = dockItems
+        )
+        else -> HorizontalFloatingToolbar(
+            expanded = true,
+            modifier = modifier,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            content = dockItems
+        )
+    }
+}
+
+@Composable
+private fun RowScope.ExpressiveDockItem(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "dockContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "dockContent"
+    )
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.size(18.dp),
+            tint = contentColor
+        )
+        AnimatedVisibility(
+            visible = selected,
+            enter = expandHorizontally() + fadeIn(),
+            exit = shrinkHorizontally() + fadeOut()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    label,
+                    color = contentColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
 
 // ─────────────────────────── Telemetry tab ───────────────────────────
 
@@ -272,11 +407,7 @@ private fun TelemetryTab(
         )
         btReady && connectionState != ObdTransport.ConnectionState.DISCONNECTED -> {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Connecting to adapter…", style = MaterialTheme.typography.bodyMedium, color = ChipLabel)
-                }
+                ExpressiveLoadingState("Connecting to OBD-II adapter…")
             }
         }
         else -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -300,7 +431,7 @@ private fun TelemetryTab(
                     Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = onGoToDevices,
-                        shape = RoundedCornerShape(999.dp),
+                        shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -339,6 +470,7 @@ private fun DevicesTab(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (btReady) {

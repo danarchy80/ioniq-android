@@ -6,14 +6,13 @@ import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bluetooth
@@ -26,6 +25,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -78,7 +78,7 @@ fun BluetoothSetupCard(onRequestPermissions: () -> Unit, context: android.conten
             Button(
                 onClick = onRequestPermissions,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(999.dp),
+                shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -98,7 +98,7 @@ fun BluetoothSetupCard(onRequestPermissions: () -> Unit, context: android.conten
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(999.dp)
+                shapes = ButtonDefaults.shapes()
             ) {
                 Icon(Icons.Default.Settings, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -131,7 +131,7 @@ fun PairedDevicesSection(viewModel: VehicleViewModel) {
         OutlinedButton(
             onClick = { viewModel.refreshPairedDevices() },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(999.dp)
+            shapes = ButtonDefaults.shapes()
         ) {
             Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -168,7 +168,7 @@ fun PairedDevicesSection(viewModel: VehicleViewModel) {
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(999.dp)
+                        shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -180,33 +180,34 @@ fun PairedDevicesSection(viewModel: VehicleViewModel) {
         }
 
         Spacer(Modifier.height(8.dp))
-        paired.forEach { device ->
-            PairedDeviceListItem(device) { viewModel.connect(device) }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            paired.forEachIndexed { idx, device ->
+                PairedDeviceListItem(device, idx, paired.size) { viewModel.connect(device) }
+            }
         }
     }
 }
 
 @Composable
-fun PairedDeviceListItem(device: BluetoothDevice, onConnect: () -> Unit) {
+fun PairedDeviceListItem(device: BluetoothDevice, index: Int, count: Int, onConnect: () -> Unit) {
     val name = device.name.takeUnless { it.isNullOrBlank() } ?: "Unknown device"
     val bondState = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.ICE_CREAM_SANDWICH_MR1) {
         device.bondState
     } else BluetoothDevice.BOND_NONE
     val isBonded = bondState == BluetoothDevice.BOND_BONDED
 
-    IoniqCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .clickable(onClick = onConnect),
-        cornerSize = 16.dp
+    SegmentedCardItem(
+        index = index,
+        count = count,
+        contentPadding = PaddingValues(14.dp),
+        onClick = onConnect
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (isBonded) Icons.Default.CheckCircle else Icons.Default.Bluetooth,
-                contentDescription = null,
+            ExpressiveShapeBadge(
+                icon = Icons.Default.Bluetooth,
                 tint = if (isBonded) ChipGood else ChipAccent,
-                modifier = Modifier.size(24.dp)
+                badgeShape = ExpressiveBadgeShape.COOKIE_9,
+                size = 40.dp
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -263,12 +264,20 @@ fun ScannerSection(
                     color = ChipLabel,
                     letterSpacing = 2.sp
                 )
+                if (isScanning) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
                 if (isScanning) {
                     OutlinedButton(
                         onClick = { viewModel.stopScan() },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(999.dp)
+                        shapes = ButtonDefaults.shapes()
                     ) {
                         Text("Stop Scan", fontWeight = FontWeight.Bold, color = ChipWarn)
                     }
@@ -279,7 +288,7 @@ fun ScannerSection(
                             viewModel.startScan()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(999.dp),
+                        shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -310,8 +319,10 @@ fun ScannerSection(
                 )
             })
             Spacer(Modifier.height(8.dp))
-            devices.forEach { device ->
-                DeviceListItem(device) { viewModel.connect(device) }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                devices.forEachIndexed { idx, device ->
+                    DeviceListItem(device, idx, devices.size) { viewModel.connect(device) }
+                }
             }
         }
     }
@@ -346,21 +357,20 @@ fun ErrorBannerCard(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun DeviceListItem(device: BluetoothDevice, onConnect: () -> Unit) {
-    IoniqCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .clickable(onClick = onConnect),
+fun DeviceListItem(device: BluetoothDevice, index: Int, count: Int, onConnect: () -> Unit) {
+    SegmentedCardItem(
+        index = index,
+        count = count,
         borderColor = ChipAccent.copy(alpha = 0.25f),
-        cornerSize = 16.dp
+        contentPadding = PaddingValues(14.dp),
+        onClick = onConnect
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Default.Bluetooth,
-                contentDescription = null,
+            ExpressiveShapeBadge(
+                icon = Icons.Default.Bluetooth,
                 tint = ChipAccent,
-                modifier = Modifier.size(24.dp)
+                badgeShape = ExpressiveBadgeShape.COOKIE_9,
+                size = 40.dp
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

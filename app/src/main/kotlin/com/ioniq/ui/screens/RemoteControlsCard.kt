@@ -1,7 +1,6 @@
 package com.ioniq.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -29,6 +28,12 @@ fun TelemetrySourceBanner(
         TelemetrySource.LOCAL_CACHE -> ChipWarn
         TelemetrySource.NONE -> ChipLabel
     }
+    val (badgeIcon, badgeShape) = when (source) {
+        TelemetrySource.OBD_LIVE -> Icons.Default.Bluetooth to ExpressiveBadgeShape.COOKIE_9
+        TelemetrySource.HOME_ASSISTANT, TelemetrySource.BLUELINK_CLOUD -> Icons.Default.Cloud to ExpressiveBadgeShape.SUNNY
+        TelemetrySource.LOCAL_CACHE -> Icons.Default.Info to ExpressiveBadgeShape.SOFT_BURST
+        TelemetrySource.NONE -> Icons.Default.Info to ExpressiveBadgeShape.PILL
+    }
     val ageText = remember(updatedEpochMs, source) {
         if (source == TelemetrySource.OBD_LIVE) "Real-time 2s CAN"
         else if (updatedEpochMs == null || updatedEpochMs <= 0L) "No snapshot yet"
@@ -53,19 +58,31 @@ fun TelemetrySourceBanner(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = source.badgeLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveShapeBadge(
+                    icon = badgeIcon,
+                    tint = accent,
+                    badgeShape = badgeShape,
+                    size = 40.dp
                 )
-                Text(
-                    text = ageText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ChipLabel
-                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = source.badgeLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp
+                    )
+                    Text(
+                        text = ageText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ChipLabel
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (source != TelemetrySource.OBD_LIVE && canSyncRemote) {
@@ -177,26 +194,16 @@ fun RemoteControlsCard(
                 },
                 modifier = Modifier.width(84.dp)
             )
-            FilledTonalButton(
-                onClick = { onCommand(RemoteCommand.Lock) },
+            ExpressiveActionPair(
+                primaryLabel = "Lock",
+                onPrimary = { onCommand(RemoteCommand.Lock) },
+                secondaryLabel = "Unlock",
+                onSecondary = { onCommand(RemoteCommand.Unlock) },
+                primaryIcon = Icons.Default.Lock,
+                secondaryIcon = Icons.Default.LockOpen,
                 enabled = controlsEnabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Lock")
-            }
-            OutlinedButton(
-                onClick = { onCommand(RemoteCommand.Unlock) },
-                enabled = controlsEnabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Unlock")
-            }
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -232,23 +239,13 @@ fun RemoteControlsCard(
                 label = { Text("Defrost") }
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            FilledTonalButton(
-                onClick = { onCommand(RemoteCommand.StartClimate(targetTempC, defrost)) },
-                enabled = controlsEnabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) { Text("Start Climate") }
-            OutlinedButton(
-                onClick = { onCommand(RemoteCommand.StopClimate) },
-                enabled = controlsEnabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) { Text("Stop Climate") }
-        }
+        ExpressiveActionPair(
+            primaryLabel = "Start Climate",
+            onPrimary = { onCommand(RemoteCommand.StartClimate(targetTempC, defrost)) },
+            secondaryLabel = "Stop Climate",
+            onSecondary = { onCommand(RemoteCommand.StopClimate) },
+            enabled = controlsEnabled
+        )
 
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -264,23 +261,13 @@ fun RemoteControlsCard(
             Text(limitsLabel, style = MaterialTheme.typography.labelSmall, color = ChipLabel)
             Spacer(Modifier.height(6.dp))
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            FilledTonalButton(
-                onClick = { onCommand(RemoteCommand.StartCharge) },
-                enabled = controlsEnabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) { Text("Start Charge") }
-            OutlinedButton(
-                onClick = { onCommand(RemoteCommand.StopCharge) },
-                enabled = controlsEnabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) { Text("Stop Charge") }
-        }
+        ExpressiveActionPair(
+            primaryLabel = "Start Charge",
+            onPrimary = { onCommand(RemoteCommand.StartCharge) },
+            secondaryLabel = "Stop Charge",
+            onSecondary = { onCommand(RemoteCommand.StopCharge) },
+            enabled = controlsEnabled
+        )
 
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -297,11 +284,20 @@ fun RemoteControlsCard(
             onClick = onForceWake,
             enabled = controlsEnabled && wakeDecision is WakeCooldownGuard.Decision.Allowed,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
+            shapes = ButtonDefaults.shapes()
         ) {
             Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(wakeLabel)
+        }
+
+        if (commandStatus.inFlight != null) {
+            Spacer(Modifier.height(10.dp))
+            LinearWavyProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = ChipAccent,
+                trackColor = MaterialTheme.colorScheme.outlineVariant
+            )
         }
 
         if (commandStatus.inFlight != null || !commandStatus.lastMessage.isNullOrBlank()) {

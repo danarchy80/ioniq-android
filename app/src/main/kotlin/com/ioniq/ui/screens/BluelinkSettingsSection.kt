@@ -1,7 +1,6 @@
 package com.ioniq.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,7 +36,7 @@ fun BluelinkSettingsCard(
     var otpCode by remember { mutableStateOf("") }
     var unlockRemove by remember { mutableStateOf(false) }
 
-    IoniqCard(modifier = Modifier.fillMaxWidth()) {
+    IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -69,19 +68,12 @@ fun BluelinkSettingsCard(
         Spacer(Modifier.height(12.dp))
 
         // Region selector
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            BluelinkRegion.entries.forEach { entry ->
-                FilterChip(
-                    selected = region == entry,
-                    onClick = { region = entry },
-                    label = { Text(entry.displayName) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+        ExpressiveConnectedToggleRow(
+            options = BluelinkRegion.entries,
+            selected = region,
+            labelFor = { it.displayName },
+            onSelect = { region = it }
+        )
 
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
@@ -121,7 +113,7 @@ fun BluelinkSettingsCard(
             },
             enabled = !isBusy && email.isNotBlank() && (password.isNotBlank() || isConfigured),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
+            shapes = ButtonDefaults.shapes()
         ) {
             Text(if (isBusy) "Signing In…" else if (isConfigured) "Update & Verify Bluelink" else "Sign In to Bluelink")
         }
@@ -138,6 +130,7 @@ fun BluelinkSettingsCard(
                     FilledTonalButton(
                         onClick = { onSendOtp("EMAIL") },
                         enabled = !isBusy,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f)
                     ) { Text("Send Email Code") }
                 }
@@ -145,6 +138,7 @@ fun BluelinkSettingsCard(
                     FilledTonalButton(
                         onClick = { onSendOtp("SMS") },
                         enabled = !isBusy,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f)
                     ) { Text("Send SMS Code") }
                 }
@@ -166,7 +160,7 @@ fun BluelinkSettingsCard(
                 },
                 enabled = !isBusy && otpCode.length >= 4,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shapes = ButtonDefaults.shapes()
             ) { Text("Verify Code") }
         }
 
@@ -213,7 +207,7 @@ fun BluelinkSettingsCard(
                 },
                 enabled = unlockRemove && !isBusy,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text("Remove Bluelink Credentials", color = if (unlockRemove) ChipBad else ChipLabel)
             }

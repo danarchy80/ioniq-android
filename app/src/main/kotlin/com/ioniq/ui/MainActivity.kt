@@ -8,12 +8,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -23,6 +27,7 @@ import com.ioniq.data.repository.VehicleRepository
 import com.ioniq.service.VehicleMonitorService
 import com.ioniq.ui.screens.HomeScreen
 import com.ioniq.ui.theme.IoniqTheme
+import com.ioniq.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         Timber.i("=== MainActivity.onCreate START ===")
         Timber.i("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.SDK_INT}")
         
@@ -104,6 +110,23 @@ class MainActivity : ComponentActivity() {
 
                 val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
                 val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
+
+                val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
+                DisposableEffect(isDark) {
+                    val transparent = android.graphics.Color.TRANSPARENT
+                    if (isDark) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.dark(transparent),
+                            navigationBarStyle = SystemBarStyle.dark(transparent)
+                        )
+                    } else {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.light(transparent, transparent),
+                            navigationBarStyle = SystemBarStyle.light(transparent, transparent)
+                        )
+                    }
+                    onDispose {}
+                }
 
                 IoniqTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
                     Timber.i("Inside IoniqTheme")

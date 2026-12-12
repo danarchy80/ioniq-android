@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
@@ -11,7 +10,8 @@ ksp {
 
 android {
     namespace = "com.ioniq"
-    compileSdk = 34
+    compileSdk = 37
+    compileSdkMinor = 1
 
     // Load support config from local.properties (gitignored — not in source control)
     val localPropsFile = rootProject.file("local.properties")
@@ -28,8 +28,8 @@ android {
         applicationId = "com.ioniq.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 22
-        versionName = "1.0.0-beta.22"
+        versionCode = 23
+        versionName = "1.0.0-beta.23"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -54,10 +54,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -71,27 +67,27 @@ android {
 }
 
 dependencies {
-    // Compose BOM (manages all Compose versions)
-    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+    // Compose BOM 2026.11.01 maps androidx.compose.material3:material3 to 1.5.0 (M3 Expressive)
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
 
     // Room DB (local telemetry storage)
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
 
-    // Networking (Home Assistant WebSocket via OkHttp)
+    // Networking (Home Assistant WebSocket & Bluelink REST via OkHttp)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Security (encrypted HA credential storage)
+    // Security (encrypted HA & Bluelink credential storage)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     // Android Auto / MediaBrowserServiceCompat
@@ -103,12 +99,12 @@ dependencies {
 
     // Testing
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
     testImplementation("app.cash.turbine:turbine:1.1.0")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

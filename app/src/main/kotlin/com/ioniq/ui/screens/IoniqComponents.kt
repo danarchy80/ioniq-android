@@ -1,8 +1,10 @@
 package com.ioniq.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -10,9 +12,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,24 +27,39 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ioniq.ui.theme.JetBrainsMono
+import com.ioniq.ui.theme.segmentedItemShape
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -50,18 +69,18 @@ import kotlin.math.sin
 @Composable
 fun IoniqCard(
     modifier: Modifier = Modifier,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues =
-        androidx.compose.foundation.layout.PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    cornerSize: androidx.compose.ui.unit.Dp = 20.dp,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    cornerSize: Dp = 24.dp,
+    shape: Shape = RoundedCornerShape(cornerSize),
     content: @Composable () -> Unit
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(cornerSize))
+            .clip(shape)
             .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(cornerSize))
+            .border(1.dp, borderColor, shape)
             .padding(contentPadding)
     ) { content() }
 }
@@ -76,11 +95,16 @@ fun StatusPill(
     icon: ImageVector? = null,
     pulsing: Boolean = false
 ) {
+    val animatedColor by animateColorAsState(
+        color,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "pillColor"
+    )
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.38f), CircleShape)
+            .background(animatedColor.copy(alpha = 0.14f))
+            .border(1.dp, animatedColor.copy(alpha = 0.38f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -89,7 +113,7 @@ fun StatusPill(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
-                tint = color
+                tint = animatedColor
             )
             Spacer(Modifier.width(5.dp))
         } else {
@@ -106,7 +130,7 @@ fun StatusPill(
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(color.copy(alpha = alpha))
+                    .background(animatedColor.copy(alpha = alpha))
             )
             Spacer(Modifier.width(6.dp))
         }
@@ -114,7 +138,7 @@ fun StatusPill(
             text.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = color
+            color = animatedColor
         )
     }
 }
@@ -162,10 +186,20 @@ fun MetricTile(
     fraction: Float? = null
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val fillFraction by animateFloatAsState(
+        targetValue = (fraction ?: 0.35f).coerceIn(0.02f, 1f),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "metricBar"
+    )
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "metricTint"
+    )
     IoniqCard(
         modifier = modifier,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
-        cornerSize = 16.dp
+        contentPadding = PaddingValues(14.dp),
+        cornerSize = 20.dp
     ) {
         Column {
             Text(
@@ -203,10 +237,10 @@ fun MetricTile(
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(fraction?.coerceIn(0.02f, 1f) ?: 0.35f)
+                        .fillMaxWidth(fillFraction)
                         .height(3.dp)
                         .clip(CircleShape)
-                        .background(tint)
+                        .background(animatedTint)
                 )
             }
         }
@@ -220,9 +254,15 @@ fun SocRing(
     soc: Float?,
     ringColor: Color,
     modifier: Modifier = Modifier,
-    size: Int = 200
+    size: Int = 200,
+    showCenterLabel: Boolean = true,
+    centerContent: (@Composable () -> Unit)? = null
 ) {
-    val fraction = ((soc ?: 0f) / 100f).coerceIn(0f, 1f)
+    val fraction by animateFloatAsState(
+        targetValue = ((soc ?: 0f) / 100f).coerceIn(0f, 1f),
+        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
+        label = "socArc"
+    )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier = modifier.size(size.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -257,20 +297,24 @@ fun SocRing(
                 style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             )
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "${(soc?.toInt() ?: 0)}%",
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.Bold,
-                fontSize = (size * 0.22f).sp,
-                color = ringColor
-            )
-            Text(
-                "STATE OF CHARGE",
-                style = MaterialTheme.typography.labelSmall,
-                color = ChipLabel,
-                letterSpacing = 2.sp
-            )
+        if (centerContent != null) {
+            centerContent()
+        } else if (showCenterLabel) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "${(soc?.toInt() ?: 0)}%",
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size * 0.22f).sp,
+                    color = ringColor
+                )
+                Text(
+                    "STATE OF CHARGE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ChipLabel,
+                    letterSpacing = 2.sp
+                )
+            }
         }
     }
 }
@@ -392,6 +436,11 @@ fun EnergyRow(
     fraction: Float
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val fillFraction by animateFloatAsState(
+        targetValue = fraction.coerceIn(0.02f, 1f),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "energyRow"
+    )
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -417,7 +466,7 @@ fun EnergyRow(
         ) {
             Box(
                 Modifier
-                    .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                    .fillMaxWidth(fillFraction)
                     .height(6.dp)
                     .clip(CircleShape)
                     .background(tint)
@@ -532,6 +581,206 @@ fun IconPillButton(
             contentDescription = contentDescription,
             tint = ChipValue,
             modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+// ────────────────────────────────────────────────────────────
+// M3 Expressive shared primitives (consumed by Tasks 4, 5, 6)
+// ────────────────────────────────────────────────────────────
+
+enum class ExpressiveBadgeShape { SOFT_BURST, COOKIE_9, SUNNY, PILL }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveShapeBadge(
+    icon: ImageVector,
+    tint: Color,
+    badgeShape: ExpressiveBadgeShape = ExpressiveBadgeShape.COOKIE_9,
+    size: Dp = 44.dp,
+    modifier: Modifier = Modifier
+) {
+    val polygon = when (badgeShape) {
+        ExpressiveBadgeShape.SOFT_BURST -> MaterialShapes.SoftBurst
+        ExpressiveBadgeShape.COOKIE_9 -> MaterialShapes.Cookie9Sided
+        ExpressiveBadgeShape.SUNNY -> MaterialShapes.Sunny
+        ExpressiveBadgeShape.PILL -> MaterialShapes.Pill
+    }
+    val shape = polygon.toShape()
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(tint.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size * 0.48f)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveLoadingState(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        ContainedLoadingIndicator(
+            modifier = Modifier.size(56.dp),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = ChipLabel
+        )
+    }
+}
+
+@Composable
+fun SegmentedCardItem(
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val shape = segmentedItemShape(index = index, count = count)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(containerColor)
+            .border(1.dp, borderColor, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(contentPadding)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun <T> ExpressiveConnectedToggleRow(
+    options: List<T>,
+    selected: T,
+    labelFor: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val interactionSources = remember(options) {
+        List(options.size) { MutableInteractionSource() }
+    }
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        options.forEachIndexed { index, option ->
+            val interactionSource = interactionSources[index]
+            customItem(
+                buttonGroupContent = {
+                    val shapes = if (options.size == 1) {
+                        ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.size)
+                    } else when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    ToggleButton(
+                        checked = option == selected,
+                        onCheckedChange = { onSelect(option) },
+                        enabled = enabled,
+                        shapes = shapes,
+                        interactionSource = interactionSource,
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateWidth(interactionSource)
+                    ) {
+                        Text(
+                            text = labelFor(option),
+                            maxLines = 1,
+                            fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                },
+                menuContent = {}
+            )
+        }
+    }
+}
+
+@Composable
+fun ExpressiveActionPair(
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String,
+    onSecondary: () -> Unit,
+    modifier: Modifier = Modifier,
+    primaryIcon: ImageVector? = null,
+    secondaryIcon: ImageVector? = null,
+    enabled: Boolean = true
+) {
+    val primaryInteraction = remember { MutableInteractionSource() }
+    val secondaryInteraction = remember { MutableInteractionSource() }
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        customItem(
+            buttonGroupContent = {
+                FilledTonalButton(
+                    onClick = onPrimary,
+                    enabled = enabled,
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = primaryInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .animateWidth(primaryInteraction)
+                ) {
+                    if (primaryIcon != null) {
+                        Icon(primaryIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(primaryLabel, maxLines = 1)
+                }
+            },
+            menuContent = {}
+        )
+        customItem(
+            buttonGroupContent = {
+                OutlinedButton(
+                    onClick = onSecondary,
+                    enabled = enabled,
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = secondaryInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .animateWidth(secondaryInteraction)
+                ) {
+                    if (secondaryIcon != null) {
+                        Icon(secondaryIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(secondaryLabel, maxLines = 1)
+                }
+            },
+            menuContent = {}
         )
     }
 }
