@@ -13,7 +13,12 @@ internal data class DriveClimateReads(
 )
 
 internal suspend fun ObdTransport.readDriveClimate(): DriveClimateReads = DriveClimateReads(
-    vcu = withEcu(EcuConfig.VCU) { readPid(IoniqPids.Vcu.DRIVE_STATUS)?.let(VehicleParsers::parseVcu) },
-    motor = withEcu(EcuConfig.MOTOR) { readPid(IoniqPids.Motor.MOTOR_DATA)?.let(VehicleParsers::parseMotor) },
+    vcu = withEcu(EcuConfig.VCU) {
+        readPid(IoniqPids.Vcu.DRIVE_STATUS)?.let(VehicleParsers::parseVcu)
+    },
+    motor = withEcu(EcuConfig.MOTOR) {
+        readPid(IoniqPids.Motor.MOTOR_DATA)?.let(VehicleParsers::parseMotor)
+            ?: readPid(IoniqPids.Motor.MOTOR_DATA_ALT)?.let(VehicleParsers::parseMotor)
+    },
     hvac = withEcu(EcuConfig.HVAC) { readPid(IoniqPids.Hvac.CLIMATE)?.let(VehicleParsers::parseHvac) }
 )

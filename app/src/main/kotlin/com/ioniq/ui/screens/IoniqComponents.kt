@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,15 +75,16 @@ fun IoniqCard(
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     cornerSize: Dp = 24.dp,
     shape: Shape = RoundedCornerShape(cornerSize),
-    content: @Composable () -> Unit
+    content: @Composable ColumnScope.() -> Unit
 ) {
-    Box(
+    Column(
         modifier = modifier
             .clip(shape)
             .background(containerColor)
             .border(1.dp, borderColor, shape)
-            .padding(contentPadding)
-    ) { content() }
+            .padding(contentPadding),
+        content = content
+    )
 }
 
 // ─────────────────── Status pill (M3 chip) ───────────────────
@@ -657,20 +659,19 @@ fun SegmentedCardItem(
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = segmentedItemShape(index = index, count = count)
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(containerColor)
             .border(1.dp, borderColor, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(contentPadding)
-    ) {
-        content()
-    }
+            .padding(contentPadding),
+        content = content
+    )
 }
 
 @Composable

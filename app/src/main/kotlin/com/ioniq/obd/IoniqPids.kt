@@ -28,17 +28,19 @@ object IoniqPids {
 
     /** Vehicle Control Unit (hdr 7E2 → rx 7EA) */
     object Vcu {
-        const val DRIVE_STATUS = "220101"   // gear, ready, speed, pedals, torque, RPM
+        const val DRIVE_STATUS = "2101"     // Mode 21 PID 01: gear P/R/N/D, brakes, pedal, speed
+        const val DRIVE_STATUS_LEGACY = "220101"
     }
 
     /** Motor / Inverter ECU (hdr 7E3 → rx 7EB) */
     object Motor {
-        const val MOTOR_DATA = "220101"     // RPM, stator/inverter temps, torque, DC link
+        const val MOTOR_DATA = "22E001"     // OBDb IONIQ 5: RPM, torque, phase A, stator & inverter temps
+        const val MOTOR_DATA_ALT = "22E002" // MY25+ fallback
     }
 
     /** HVAC (hdr 7B3 → rx 7BB) */
     object Hvac {
-        const val CLIMATE = "220100"        // compressor, cabin/outside/evap temps, pressures
+        const val CLIMATE = "220100"        // compressor, cabin/outside/evap temps, pressures, speed
     }
 
     /** Instrument Cluster (hdr 7C6 → rx 7CE) */
@@ -56,7 +58,7 @@ object IoniqPids {
 
     /** Stability Control / Dynamics (hdr 730 → rx 738) — little-endian payload */
     object Esc {
-        const val DYNAMICS = "220101"       // wheel speeds, steering angle, accelerations
+        const val DYNAMICS = "22F010"       // OBDb IONIQ 5: wheel speeds, steering angle, accelerations
     }
 
     /** Integrated Charging Control Unit (hdr 7E5 → rx 7ED) */

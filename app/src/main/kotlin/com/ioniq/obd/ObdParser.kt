@@ -97,15 +97,19 @@ object ObdParser {
     // ---- UDS DID parsers (OBDb signal set formats) ----
 
     /**
-     * One 32-cell voltage block (DIDs 0102/0103/0104/010A/010B/010C).
-     * Message: 62 <DID hi> <DID lo> <filler> then 32 × 8-bit cells, V = byte/50.
-     * Returns cell voltages in mV (zero/absent cells dropped).
+     * One 32-cell voltage block (DIDs 0102/0103/0104/010A/010B/010C @ 7E4).
+     * Payload after `62 <DID>`: 4-byte presence bitmask (`bix 0..31`, bytes `0..3`,
+     * typically `FF FF FF FF`) followed by 32 × 8-bit cell voltages (`bix 32..280`,
+     * bytes `4..35`, `V = byte / 50`, `mV = byte * 20`).
+     * Filters valid Li-ion range (`1000..4800 mV`, raw `50..240`) so unpopulated
+     * `0x00` / `0xFF` (`5100 mV`) slots on 180-cell packs are excluded.
      */
     fun parseCellBlock(raw: String?): List<Int> {
         val bytes = udsData(raw) ?: return emptyList()
-        return bytes.drop(1).take(32)
-            .map { it * 20 }            // byte/50 volts → mV = byte*20
-            .filter { it > 0 }
+        if (bytes.size < 5) return emptyList()
+        return bytes.drop(4).take(32)
+            .filter { it in 50..240 }
+            .map { it * 20 }
     }
 
     data class AuxBattery(
@@ -116,60 +120,81 @@ object ObdParser {
     )
 
     /**
-     * 12V aux battery block (DID E011 / E101, hdr 7E5).
-     * Data offsets (after 62 <DID>): current @15 (s16/100), SOC @17 (u8),
-     * voltage @18 (u16/1000), temp @20 (u16/2 − 40).
+     * 12V aux battery block (DID E011 / E101, hdr 7E5 → rx 7ED).
+     * Exact OBDb IONIQ 5 v3 payload offsets (after `62 <DID>`):
+     *  - current @ bytes 18..19 (`bix 144`, u16 / 100 − 327.0 A)
+     *  - SOC     @ byte  20     (`bix 160`, u8, valid 0..100 %)
+     *  - voltage @ bytes 21..22 (`bix 168`, u16 / 1000 + 6.0 V, sentinel 0xFFFF → null)
+     *  - temp    @ bytes 23..24 (`bix 184`, u16 / 2 − 40.0 °C, sentinel 0xFFFF → null)
      */
     fun parseAuxBattery(raw: String?): AuxBattery? {
         val d = udsData(raw) ?: return null
-        if (d.size < 22) return null
-        val curRaw = (d[15] shl 8) or d[16]
-        val cur = (if (curRaw > 32767) curRaw - 65536 else curRaw) / 100f
-        val soc = d[17].toFloat()
-        val volt = ((d[18] shl 8) or d[19]) / 1000f
-        val temp = ((d[20] shl 8) or d[21]) / 2f - 40f
+        if (d.size < 25) return null
+        val curRaw = (d[18] shl 8) or d[19]
+        val cur = curRaw.takeIf { it != 0xFFFF }
+            ?.let { it / 100f - 327f }
+            ?.takeIf { it in -327f..328.5f }
+        val soc = d[20].takeIf { it in 0..100 }?.toFloat()
+        val voltRaw = (d[21] shl 8) or d[22]
+        val volt = voltRaw.takeIf { it in 1..14_000 }?.let { it / 1000f + 6f }
+        val tempRaw = (d[23] shl 8) or d[24]
+        val temp = tempRaw.takeIf { it != 0xFFFF }
+            ?.let { it / 2f - 40f }
+            ?.takeIf { it in -40f..125f }
+        if (volt == null && cur == null && soc == null && temp == null) return null
         return AuxBattery(voltage = volt, current = cur, soc = soc, temp = temp)
     }
 
     data class Tpms(
-        val flPsi: Float, val frPsi: Float, val rlPsi: Float, val rrPsi: Float,
-        val flTemp: Float, val frTemp: Float, val rlTemp: Float, val rrTemp: Float
+        val flPsi: Float?, val frPsi: Float?, val rlPsi: Float?, val rrPsi: Float?,
+        val flTemp: Float?, val frTemp: Float?, val rlTemp: Float?, val rrTemp: Float?
     )
 
     /**
-     * TPMS block (DID C00B, hdr 7A0).
-     * Data offsets (after 62 C0 0B): FL p@1 t@2, FR p@5 t@6, RL p@9 t@10, RR p@13 t@14.
-     * Pressure psi = byte/5; temp °C = byte − 40.
+     * TPMS block (DID C00B, hdr 7A0 → rx 7A8).
+     * Exact OBDb IONIQ 5 v3 payload offsets (after `62 C0 0B`):
+     *  - FL: pressure @ byte 4  (`bix 32`),  temp @ byte 5  (`bix 40`)
+     *  - FR: pressure @ byte 9  (`bix 72`),  temp @ byte 10 (`bix 80`)
+     *  - RL: pressure @ byte 14 (`bix 112`), temp @ byte 15 (`bix 120`)
+     *  - RR: pressure @ byte 19 (`bix 152`), temp @ byte 20 (`bix 160`)
+     * Pressure `psi = byte / 5f` (`0` or `0xFF` = sleeping/absent sensor → null);
+     * Temperature `°C = byte − 50f` (valid when sensor pressure is active).
      */
     fun parseTpms(raw: String?): Tpms? {
         val d = udsData(raw, expectedDid = 0xC00B) ?: return null
-        if (d.size < 15) return null
+        if (d.size < 21) return null
+        fun psiAt(idx: Int): Float? = d[idx].takeIf { it in 1..254 }?.let { it / 5f }
+        fun tempAt(pIdx: Int, tIdx: Int): Float? =
+            if (d[pIdx] in 1..254 && d[tIdx] in 1..254) (d[tIdx] - 50f) else null
         return Tpms(
-            flPsi = d[1] / 5f,  flTemp = d[2] - 40f,
-            frPsi = d[5] / 5f,  frTemp = d[6] - 40f,
-            rlPsi = d[9] / 5f,  rlTemp = d[10] - 40f,
-            rrPsi = d[13] / 5f, rrTemp = d[14] - 40f
+            flPsi = psiAt(4),  flTemp = tempAt(4, 5),
+            frPsi = psiAt(9),  frTemp = tempAt(9, 10),
+            rlPsi = psiAt(14), rlTemp = tempAt(14, 15),
+            rrPsi = psiAt(19), rrTemp = tempAt(19, 20)
         )
     }
 
-    // ---- Charging session DIDs (E001–E003, hdr 744 → rax 74C) ----
+    // ---- Charging session DIDs (E001–E003, hdr 744 → rx 74C) ----
 
     data class ChargeSession(
         val obcDcVoltage: Float?,     // V (on-board charger DC out)
         val obcDcCurrent: Float?,     // A
-        val estimatedPowerKw: Float?  // kW (signed; negative = discharging)
+        val estimatedPowerKw: Float?  // kW
     )
 
-    /** E001: OBC DC voltage @data16 (/10), current @data18 (/10), est. power @data25 (*10 W, signed). */
+    /**
+     * E001 @ 744: OBC DC voltage @ bytes 19..20 (`bix 152`, /10),
+     * OBC DC current @ bytes 21..22 (`bix 168`, /10),
+     * estimated charge power @ bytes 28..29 (`bix 224`, `(u16 * 10 - 50) / 1000` kW).
+     */
     fun parseChargeController(raw: String?): ChargeSession? {
         val d = udsData(raw, expectedDid = 0xE001) ?: return null
-        if (d.size < 27) return null
-        val estRaw = (d[25] shl 8) or d[26]
-        val estSigned = if (estRaw > 32767) estRaw - 65536 else estRaw
+        if (d.size < 30) return null
+        val estRaw = (d[28] shl 8) or d[29]
         return ChargeSession(
-            obcDcVoltage = ((d[16] shl 8) or d[17]) / 10f,
-            obcDcCurrent = ((d[18] shl 8) or d[19]) / 10f,
-            estimatedPowerKw = estSigned * 10f / 1000f
+            obcDcVoltage = ((d[19] shl 8) or d[20]) / 10f,
+            obcDcCurrent = ((d[21] shl 8) or d[22]) / 10f,
+            estimatedPowerKw = ((estRaw * 10f) - 50f).coerceAtLeast(0f) / 1000f
         )
     }
 
@@ -180,15 +205,20 @@ object ObdParser {
         val sessionEnergyKwh: Float?  // kWh delivered this session
     )
 
-    /** E002: EVSE max V @data6 (/10), max A @data8 (/10), delivered kWh @data20 (/100), max W @data22 (*10). */
+    /**
+     * E002 @ 744: EVSE max V @ bytes 9..10 (`bix 72`, /10),
+     * max A @ bytes 11..12 (`bix 88`, /10),
+     * delivered kWh @ bytes 23..24 (`bix 184`, /100),
+     * max W @ bytes 25..26 (`bix 200`, *10 W → /100 kW).
+     */
     fun parseEvseInfo(raw: String?): EvseInfo? {
         val d = udsData(raw, expectedDid = 0xE002) ?: return null
-        if (d.size < 24) return null
+        if (d.size < 27) return null
         return EvseInfo(
-            maxVoltage = ((d[6] shl 8) or d[7]) / 10f,
-            maxCurrent = ((d[8] shl 8) or d[9]) / 10f,
-            maxPowerKw = ((d[22] shl 8) or d[23]) * 10f / 1000f,
-            sessionEnergyKwh = ((d[20] shl 8) or d[21]) / 100f
+            maxVoltage = ((d[9] shl 8) or d[10]) / 10f,
+            maxCurrent = ((d[11] shl 8) or d[12]) / 10f,
+            maxPowerKw = ((d[25] shl 8) or d[26]) * 10f / 1000f,
+            sessionEnergyKwh = ((d[23] shl 8) or d[24]) / 100f
         )
     }
 
@@ -199,15 +229,20 @@ object ObdParser {
         val dcTimeRemainingMin: Int   // min after plug-in (DC)
     )
 
-    /** E003: BMS target V @data21 (/10), target A @data23 (/10), AC time @data39, DC time @data41 (min). */
+    /**
+     * E003 @ 744: BMS target V @ bytes 24..25 (`bix 192`, /10),
+     * target A @ bytes 26..27 (`bix 208`, /10),
+     * AC time @ bytes 42..43 (`bix 336`, min),
+     * DC time @ bytes 44..45 (`bix 352`, min).
+     */
     fun parseChargeTargets(raw: String?): ChargeTargets? {
         val d = udsData(raw, expectedDid = 0xE003) ?: return null
-        if (d.size < 43) return null
+        if (d.size < 46) return null
         return ChargeTargets(
-            hvTargetVoltage = ((d[21] shl 8) or d[22]) / 10f,
-            hvTargetCurrent = ((d[23] shl 8) or d[24]) / 10f,
-            acTimeRemainingMin = (d[39] shl 8) or d[40],
-            dcTimeRemainingMin = (d[41] shl 8) or d[42]
+            hvTargetVoltage = ((d[24] shl 8) or d[25]) / 10f,
+            hvTargetCurrent = ((d[26] shl 8) or d[27]) / 10f,
+            acTimeRemainingMin = (d[42] shl 8) or d[43],
+            dcTimeRemainingMin = (d[44] shl 8) or d[45]
         )
     }
 
@@ -225,15 +260,21 @@ object ObdParser {
         val acEnergyKwh: Long, val dcEnergyKwh: Long
     )
 
-    /** 0111 @7E4: AC count @data1, DC count @data5, AC kWh @data9, DC kWh @data13 (all u32). */
+    /**
+     * 0111 @ 7E4: 4-byte BMS bitmask (`bytes 0..3`), then:
+     *  - AC count  @ bytes 4..7   (`bix 32`, u32)
+     *  - DC count  @ bytes 8..11  (`bix 64`, u32)
+     *  - AC energy @ bytes 12..15 (`bix 96`, u32 kWh)
+     *  - DC energy @ bytes 16..19 (`bix 128`, u32 kWh)
+     */
     fun parseLifetimeCharging(raw: String?): LifetimeCharging? {
         val d = udsData(raw, expectedDid = 0x0111) ?: return null
-        if (d.size < 17) return null
+        if (d.size < 20) return null
         fun u32(i: Int) = ((d[i].toLong() shl 24) or (d[i + 1].toLong() shl 16) or
             (d[i + 2].toLong() shl 8) or d[i + 3].toLong())
         return LifetimeCharging(
-            acCount = u32(1), dcCount = u32(5),
-            acEnergyKwh = u32(9), dcEnergyKwh = u32(13)
+            acCount = u32(4), dcCount = u32(8),
+            acEnergyKwh = u32(12), dcEnergyKwh = u32(16)
         )
     }
 

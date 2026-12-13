@@ -297,7 +297,7 @@ fun TelemetryDashboard(
                     MetricTile(
                         label = "Voltage", value = v?.let { "%.1f".format(it) } ?: "—", unit = "V",
                         tint = ChipAccent, modifier = Modifier.weight(1f),
-                        fraction = v?.let { it / 420f }
+                        fraction = v?.let { (it / 840f).coerceIn(0f, 1f) }
                     )
                     MetricTile(
                         label = "Current", value = a?.let { "%.1f".format(it) } ?: "—", unit = "A",
@@ -738,7 +738,11 @@ fun TelemetryDashboard(
         }
 
         // ── TPMS ──
-        if (telemetry.tpmsFlPsi != null) {
+        val hasAnyTpms = telemetry.tpmsFlPsi != null ||
+            telemetry.tpmsFrPsi != null ||
+            telemetry.tpmsRlPsi != null ||
+            telemetry.tpmsRrPsi != null
+        if (hasAnyTpms) {
             item { SectionHeader("Tires") }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

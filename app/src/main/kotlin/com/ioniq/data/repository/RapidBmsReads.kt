@@ -182,12 +182,12 @@ internal fun buildVehicleTelemetry(
         remainingEnergyKwh = effStatus?.remainingEnergyKwh,
         heaterStatus = effStatus?.heaterStatus,
         heaterPowerKw = effStatus?.heaterPowerKw,
-        // VCU (DID 0101 @ 7E2)
-        vcuSpeed = uds.vcu?.speedKmh,
+        // VCU (Mode 21 PID 01 / DID 0101 @ 7E2) with HVAC VSS fallback
+        vcuSpeed = uds.vcu?.speedKmh ?: uds.hvac?.vehicleSpeedKmh,
         vcuGear = uds.vcu?.gear,
         vcuReady = uds.vcu?.ready,
-        vcuTorqueOutput = uds.vcu?.torqueOutputNm,
-        vcuMotorRpm = uds.vcu?.motorRpm,
+        vcuTorqueOutput = uds.vcu?.torqueOutputNm ?: uds.motor?.torqueNm,
+        vcuMotorRpm = uds.vcu?.motorRpm ?: uds.motor?.rpm,
         // Motor / inverter (DID 0101 @ 7E3)
         motorStatorTemp = uds.motor?.statorTempC,
         motorInverterTemp = uds.motor?.inverterTempC,

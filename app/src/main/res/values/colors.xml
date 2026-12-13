@@ -4,6 +4,8 @@
     <color name="ioniq_dark">#FF121414</color>
     <color name="ioniq_blue">#FF121414</color>
     <color name="ioniq_accent">#FF6FECFE</color>
+    <color name="ioniq_accent_dark">#FF00B8D4</color>
     <color name="ioniq_green">#FF6CF3B1</color>
+    <color name="ioniq_green_dark">#FF2EE59D</color>
     <color name="ioniq_warning">#FFFFD54F</color>
 </resources>

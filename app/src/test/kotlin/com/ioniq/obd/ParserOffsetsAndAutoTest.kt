@@ -1,7 +1,9 @@
 package com.ioniq.obd
 
+import com.ioniq.auto.AutoDashboardModel
 import com.ioniq.auto.AutomotiveContentFormatter
 import com.ioniq.ble.ObdTransport
+import com.ioniq.bluelink.TelemetrySource
 import com.ioniq.data.model.ChargingState
 import com.ioniq.data.model.VehicleTelemetry
 import org.junit.Assert.*
@@ -106,5 +108,119 @@ class ParserOffsetsAndAutoTest {
         assertTrue(charging[0].subtitle.contains("DC Fast Charge"))
         assertTrue(charging[0].subtitle.contains("148.6 kW"))
         assertTrue(charging[1].subtitle.contains("4010–4030 mV (Δ 20 mV)"))
+    }
+
+    @Test
+    fun parsesRealVehicle43ByteBmsStatus220105Frame() {
+        // Verbatim 43-byte payload frame logged from real IONIQ 5 over RFCOMM (`0x02E` = 46 bytes total):
+        val raw = "02E 0:6201051FFB74 1:0F14289F02150C " +
+            "2:0C0C0D0D0D0C5B 3:B66C340000500F 4:0003E80163A900 " +
+            "5:83000000000000 6:000C0D0D0D0DAAAA"
+
+        val status = BmsParsers.parseStatus(raw)
+        assertNotNull("43-byte real IONIQ 5 BMS 220105 response must parse", status)
+        assertEquals(100.0f, status!!.soh!!, 0.01f)
+        assertEquals(51.026f, status.remainingEnergyKwh!!, 0.01f)
+        assertEquals(65.5f, status.displayedSoc!!, 0.01f)
+        assertEquals(234.78f, status.maxChargePowerKw!!, 0.01f)
+        assertEquals(277.00f, status.maxDischargePowerKw!!, 0.01f)
+        assertEquals(15f, status.heaterTempC!!, 0.01f)
+    }
+
+    @Test
+    fun parsesTpmsAux12vLifetimeAndCellsAtExactObdbPayloadOffsets() {
+        // 1. TPMS (`22C00B` @ 7A0): FL sleeping (0x00), FR=34.6 psi / 20°C (rawT=70), RL=34.8 psi / 21°C (rawT=71), RR=35.0 psi / 20°C
+        val tpmsPayload = MutableList(21) { 0 }
+        tpmsPayload[4] = 0x00; tpmsPayload[5] = 0x00   // FL sleeping -> null (not 0.0 psi / -40°C!)
+        tpmsPayload[9] = 173;  tpmsPayload[10] = 70    // FR 34.6 psi, 20°C (70 - 50)
+        tpmsPayload[14] = 174; tpmsPayload[15] = 71    // RL 34.8 psi, 21°C (71 - 50)
+        tpmsPayload[19] = 175; tpmsPayload[20] = 70    // RR 35.0 psi, 20°C
+        val tpms = ObdParser.parseTpms("62C00B" + tpmsPayload.joinToString("") { "%02X".format(it) })!!
+        assertNull(tpms.flPsi)
+        assertNull(tpms.flTemp)
+        assertEquals(34.6f, tpms.frPsi!!, 0.01f)
+        assertEquals(20.0f, tpms.frTemp!!, 0.01f)
+        assertEquals(34.8f, tpms.rlPsi!!, 0.01f)
+        assertEquals(21.0f, tpms.rlTemp!!, 0.01f)
+        assertEquals(35.0f, tpms.rrPsi!!, 0.01f)
+
+        // 2. 12V Aux (`22E011` @ 7E5): current @18..19 = 33040 (+3.40 A), soc @20 = 0x54 (84%),
+        //    volt @21..22 = 7800 (13.80 V), temp @23..24 = 124 (22.0°C)
+        val auxPayload = MutableList(25) { 0 }
+        auxPayload[18] = (33040 shr 8) and 0xFF; auxPayload[19] = 33040 and 0xFF
+        auxPayload[20] = 0x54
+        auxPayload[21] = (7800 shr 8) and 0xFF; auxPayload[22] = 7800 and 0xFF
+        auxPayload[23] = 0x00; auxPayload[24] = 124
+        val aux = ObdParser.parseAuxBattery("62E011" + auxPayload.joinToString("") { "%02X".format(it) })!!
+        assertEquals(3.40f, aux.current!!, 0.01f)
+        assertEquals(84.0f, aux.soc!!, 0.01f)
+        assertEquals(13.80f, aux.voltage!!, 0.01f)
+        assertEquals(22.0f, aux.temp!!, 0.01f)
+
+        // 3. Lifetime charging (`220111` @ 7E4): 4-byte bitmask `FF 9F FF FF`, then u32(167), u32(4), u32(1157), u32(280)
+        val lifePayload = listOf(
+            0xFF, 0x9F, 0xFF, 0xFF,
+            0x00, 0x00, 0x00, 0xA7, // 167 AC sessions
+            0x00, 0x00, 0x00, 0x04, // 4 DC sessions
+            0x00, 0x00, 0x04, 0x85, // 1,157 kWh AC
+            0x00, 0x00, 0x01, 0x18  // 280 kWh DC
+        )
+        val life = ObdParser.parseLifetimeCharging("620111" + lifePayload.joinToString("") { "%02X".format(it) })!!
+        assertEquals(167L, life.acCount)
+        assertEquals(4L, life.dcCount)
+        assertEquals(1157L, life.acEnergyKwh)
+        assertEquals(280L, life.dcEnergyKwh)
+
+        // 4. Cell block (`220102` @ 7E4): 4-byte `FF FF FF FF` presence bitmask must NOT create fake 5100 mV cells!
+        val cellPayload = listOf(0xFF, 0xFF, 0xFF, 0xFF) + List(30) { 193 } + listOf(0xFF, 0x00)
+        val cells = ObdParser.parseCellBlock("620102" + cellPayload.joinToString("") { "%02X".format(it) })
+        assertEquals(30, cells.size)
+        assertTrue("All parsed cells must be 3860 mV (no 5100 mV bitmask/sentinel leak)", cells.all { it == 3860 })
+    }
+
+    @Test
+    fun autoDashboardModelBuildsVisualWidgetGridAndDrillDownDetails() {
+        val t = VehicleTelemetry(
+            soc = 65.5f,
+            bmsSoc = 65.0f,
+            soh = 100.0f,
+            remainingEnergyKwh = 51.0f,
+            batteryVoltage = 742.3f,
+            batteryCurrent = 2.6f,
+            chargePower = -1.9f,
+            cellVoltageMin = 3860,
+            cellVoltageMax = 3880,
+            isolationResistanceKohm = 1670,
+            batteryTempMin = 13f,
+            batteryTempMax = 14f,
+            hvacCabinTemp = 21.5f,
+            auxBatteryVoltage = 13.80f,
+            auxBatterySoc = 84f,
+            auxBatteryCurrent = 3.4f,
+            tpmsFrPsi = 34.6f,
+            tpmsRlPsi = 34.8f,
+            acChargeCount = 167L,
+            dcChargeCount = 4L,
+            acChargeEnergyKwh = 1157L
+        )
+
+        val tiles = AutoDashboardModel.buildOverviewTiles(
+            t,
+            ObdTransport.ConnectionState.CONNECTED,
+            TelemetrySource.OBD_LIVE
+        )
+        assertEquals(8, tiles.size)
+        assertEquals("66", tiles.first { it.id == AutoDashboardModel.TILE_SOC }.heroValue)
+        assertEquals("20", tiles.first { it.id == AutoDashboardModel.TILE_CELLS }.heroValue)
+        assertEquals(4, tiles.first { it.id == AutoDashboardModel.TILE_TIRES }.corners.size)
+
+        val tireDetail = AutoDashboardModel.buildDetailSpec(
+            AutoDashboardModel.TILE_TIRES,
+            t,
+            ObdTransport.ConnectionState.CONNECTED,
+            TelemetrySource.OBD_LIVE
+        )
+        assertEquals(4, tireDetail.rows.size)
+        assertTrue(tireDetail.rows[1].line1.contains("34.6 psi"))
     }
 }

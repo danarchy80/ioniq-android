@@ -5,4 +5,12 @@
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:navigationBarColor" tools:targetApi="l">@color/ioniq_bg</item>
     </style>
+
+    <!-- Cyan Kinetic dark theme accents for Android Auto CarAppService templates -->
+    <style name="Theme.IoniqCarApp" parent="android:Theme.Material.NoActionBar">
+        <item name="carColorPrimary">@color/ioniq_accent_dark</item>
+        <item name="carColorPrimaryDark">@color/ioniq_accent</item>
+        <item name="carColorSecondary">@color/ioniq_green_dark</item>
+        <item name="carColorSecondaryDark">@color/ioniq_green</item>
+    </style>
 </resources>

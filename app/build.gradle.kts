@@ -28,8 +28,8 @@ android {
         applicationId = "com.ioniq.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "1.0.0-beta.23"
+        versionCode = 24
+        versionName = "1.0.0-beta.24"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -90,7 +90,9 @@ dependencies {
     // Security (encrypted HA & Bluelink credential storage)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
-    // Android Auto / MediaBrowserServiceCompat
+    // Android Auto (Android for Cars App Library — visual IOT telemetry templates)
+    implementation("androidx.car.app:app:1.7.0")
+    implementation("androidx.car.app:app-projected:1.7.0")
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.core:core:1.13.1")
 
@@ -104,6 +106,7 @@ dependencies {
     testImplementation("app.cash.turbine:turbine:1.1.0")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("androidx.car.app:app-testing:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation(composeBom)

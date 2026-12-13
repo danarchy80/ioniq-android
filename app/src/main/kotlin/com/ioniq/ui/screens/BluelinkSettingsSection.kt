@@ -37,25 +37,20 @@ fun BluelinkSettingsCard(
     var unlockRemove by remember { mutableStateOf(false) }
 
     IoniqCard(modifier = Modifier.fillMaxWidth(), cornerSize = 28.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SectionHeader("BLUELINK CLOUD")
-            val badgeText = when {
-                authError != null -> "AUTH ERROR"
-                otpChallenge != null -> "OTP REQUIRED"
-                isConfigured -> "${currentRegion.displayName} · READY"
-                else -> "NOT SET"
-            }
-            val badgeColor = when {
-                authError != null -> ChipBad
-                otpChallenge != null -> ChipWarn
-                isConfigured -> ChipGood
-                else -> ChipLabel
-            }
-            Text(badgeText, style = MaterialTheme.typography.labelSmall, color = badgeColor, fontWeight = FontWeight.Bold)
+        val badgeText = when {
+            authError != null -> "AUTH ERROR"
+            otpChallenge != null -> "OTP REQUIRED"
+            isConfigured -> "${currentRegion.displayName} · READY"
+            else -> "NOT SET"
+        }
+        val badgeColor = when {
+            authError != null -> ChipBad
+            otpChallenge != null -> ChipWarn
+            isConfigured -> ChipGood
+            else -> ChipLabel
+        }
+        SectionHeader("BLUELINK CLOUD") {
+            StatusPill(text = badgeText, color = badgeColor)
         }
 
         Spacer(Modifier.height(8.dp))

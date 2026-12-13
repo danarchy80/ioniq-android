@@ -53,9 +53,12 @@ object BmsParsers {
             Timber.d("BMS main response too short: %d bytes", d.size)
             return null
         }
-        val cellCount = d[28].takeIf { it in 136..215 }
+        // Note: d[27] is battery fan status and d[28] is fan feedback (Hz) per OBDb IONIQ 5 v3;
+        // individual cell blocks (0102..010C) determine populated cell count via valid byte range.
+        val cellMaxRaw = d[23].takeIf { it in 50..240 }
+        val cellMinRaw = d[25].takeIf { it in 50..240 }
         return BmsMain(
-            socBms = d[4] / 2f,
+            socBms = d[4].takeIf { it in 0..210 }?.let { it / 2f },
             requestedChargeCurrentA = getUint16(d, 7) / 10f,
             statusFlags = d[9],
             currentA = getInt16(d, 10) / 10f,
@@ -63,12 +66,12 @@ object BmsParsers {
             tempMaxC = getSignedByte(d, 14),
             tempMinC = getSignedByte(d, 15),
             packTempsC = (16..20).map { getSignedByte(d, it) },
-            cellMaxV = d[23] / 50f,
-            cellMaxNumber = d[24],
-            cellMinV = d[25] / 50f,
-            cellMinNumber = d[26],
-            cellCount = cellCount,
-            auxVoltage12V = d[29] * 0.1f,
+            cellMaxV = cellMaxRaw?.let { it / 50f },
+            cellMaxNumber = d[24].takeIf { cellMaxRaw != null },
+            cellMinV = cellMinRaw?.let { it / 50f },
+            cellMinNumber = d[26].takeIf { cellMinRaw != null },
+            cellCount = null,
+            auxVoltage12V = d[29].takeIf { it in 50..200 }?.let { it * 0.1f },
             cumulativeChargeAh = getUint32(d, 30) / 10f,
             cumulativeDischargeAh = getUint32(d, 34) / 10f,
             cumulativeChargeKwh = getUint32(d, 38) / 10f,
@@ -100,13 +103,19 @@ object BmsParsers {
         val fanSpeed: Int?                  // byte 44
     )
 
-    /** DID 0105 @ 7E4 — battery status / power limits / thermal management. */
+    /**
+     * DID 0105 @ 7E4 — battery status / power limits / thermal management.
+     * Real E-GMP IONIQ 5 packs return 43 payload bytes (`0x02E` = 46 total bytes
+     * including `62 01 05`); bytes 43..44 are optional on longer variants.
+     */
     fun parseStatus(raw: String?): BmsStatus? {
         val d = udsData(raw, expectedDid = 0x0105) ?: return null
-        if (d.size < 45) {
+        if (d.size < 32) {
             Timber.d("BMS status response too short: %d bytes", d.size)
             return null
         }
+        val sohRaw = getUint16(d, 25)
+        val whRaw = getUint16(d, 28)
         return BmsStatus(
             moduleTempC = getSignedByte(d, 9),
             availableChargePowerKw = getUint16(d, 10) / 10f,
@@ -114,14 +123,14 @@ object BmsParsers {
             highTempMinutes = getUint16(d, 20),
             maxDischargePowerKw = getUint16(d, 18) / 100f,
             heaterTempC = getSignedByte(d, 23),
-            soh = getUint16(d, 25) / 10f,
-            remainingEnergyKwh = getUint16(d, 28) * 2f / 1000f,
-            displayedSoc = d[31] / 2f,
-            heaterPowerKw = getUint16(d, 36) / 10f,
-            heaterStatus = d[38],
-            moduleTemp2C = getSignedByte(d, 39),
-            fanStatus = d[43],
-            fanSpeed = d[44]
+            soh = sohRaw.takeIf { it in 1..1100 }?.let { it / 10f },
+            remainingEnergyKwh = whRaw.takeIf { it in 0..65534 }?.let { it * 2f / 1000f },
+            displayedSoc = d[31].takeIf { it in 0..210 }?.let { it / 2f },
+            heaterPowerKw = if (d.size >= 38) getUint16(d, 36) / 10f else null,
+            heaterStatus = d.getOrNull(38),
+            moduleTemp2C = if (d.size >= 40) getSignedByte(d, 39) else null,
+            fanStatus = d.getOrNull(43),
+            fanSpeed = d.getOrNull(44)
         )
     }
 

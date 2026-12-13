@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Android Auto feature flags.
-  Declaring media capability allows the MediaBrowserService to surface
-  vehicle telemetry on Android Auto head-units.
-  https://developer.android.com/training/cars/media#declare-in-manifest
+  Android Auto template capability for Android for Cars App Library (IoniqCarAppService).
+  Renders visual telemetry dashboard grids & detail panes without hijacking media playback.
+  https://developer.android.com/training/cars/apps/auto
 -->
 <automotiveApp>
-    <uses name="media" />
+    <uses name="template" />
 </automotiveApp>

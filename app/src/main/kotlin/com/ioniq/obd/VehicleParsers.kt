@@ -28,6 +28,35 @@ object VehicleParsers {
     )
 
     fun parseVcu(raw: String?): VcuStatus? {
+        // Real E-GMP IONIQ 5 VCU Mode 21 PID 01 (`2101` → `61 01 ...`, OBDb v3)
+        val m21 = UdsFrameParser.extractObdPayload(raw, "2101")
+        if (m21 != null) {
+            if (m21.size < 15) {
+                Timber.d("VCU 2101 response too short: %d bytes", m21.size)
+                return null
+            }
+            val gearNibble = m21[5] and 0x0F
+            val gear = when {
+                (gearNibble and 0x01) != 0 -> 0 // P (`bix 47`)
+                (gearNibble and 0x02) != 0 -> 1 // R (`bix 46`)
+                (gearNibble and 0x04) != 0 -> 2 // N (`bix 45`)
+                (gearNibble and 0x08) != 0 -> 3 // D (`bix 44`)
+                else -> null
+            }
+            return VcuStatus(
+                gear = gear,
+                ready = gear != null,
+                speedKmh = (getInt16(m21, 13) / 100f).coerceAtLeast(0f),
+                accelPedalPct = (m21[12] / 2f).coerceIn(0f, 100f),
+                brakePedal = (m21[6] and 0x02) != 0,
+                torqueRequestNm = null,
+                torqueOutputNm = null,
+                motorRpm = null,
+                maxDrivePowerKw = null,
+                maxRegenPowerKw = null
+            )
+        }
+
         val d = udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 16) {
             Timber.d("VCU response too short: %d bytes", d.size)
@@ -47,19 +76,55 @@ object VehicleParsers {
         )
     }
 
-    // ---- Motor data (DID 0101 @ 7E3) ----
+    // ---- Motor data (DID E001 / E002 / 0101 @ 7E3) ----
 
     data class MotorData(
-        val rpm: Int?,                  // bytes 0-1 (signed)
-        val statorTempC: Float?,        // byte 2 (signed)
-        val inverterTempC: Float?,      // byte 3 (signed)
-        val torqueNm: Float?,           // bytes 4-5 ÷ 10 (signed)
-        val dcLinkVoltageV: Float?,     // bytes 6-7 ÷ 10
-        val dcLinkCurrentA: Float?,     // bytes 8-9 ÷ 10 (signed)
-        val phaseCurrentA: Float?       // bytes 10-11 ÷ 10
+        val rpm: Int?,
+        val statorTempC: Float?,
+        val inverterTempC: Float?,
+        val torqueNm: Float?,
+        val dcLinkVoltageV: Float?,
+        val dcLinkCurrentA: Float?,
+        val phaseCurrentA: Float?
     )
 
     fun parseMotor(raw: String?): MotorData? {
+        // Primary OBDb IONIQ 5 Motor block: DID E001 @ 7E3 (little-endian)
+        val e001 = udsData(raw, expectedDid = 0xE001)
+        if (e001 != null) {
+            if (e001.size < 29) {
+                Timber.d("Motor E001 response too short: %d bytes", e001.size)
+                return null
+            }
+            return MotorData(
+                rpm = getInt16le(e001, 17),
+                statorTempC = (getInt16le(e001, 25) / 100f).takeIf { it in -50f..220f },
+                inverterTempC = (getInt16le(e001, 27) / 100f).takeIf { it in -50f..200f },
+                torqueNm = getInt16le(e001, 21) / 10f,
+                dcLinkVoltageV = null,
+                dcLinkCurrentA = null,
+                phaseCurrentA = getUint16le(e001, 23) / 10f
+            )
+        }
+
+        // MY25+ facelift Motor block: DID E002 @ 7E3 (little-endian)
+        val e002 = udsData(raw, expectedDid = 0xE002)
+        if (e002 != null) {
+            if (e002.size < 14) {
+                Timber.d("Motor E002 response too short: %d bytes", e002.size)
+                return null
+            }
+            return MotorData(
+                rpm = getInt16le(e002, 4),
+                statorTempC = (getInt16le(e002, 12) / 100f).takeIf { it in -50f..220f },
+                inverterTempC = if (e002.size >= 45) (getInt16le(e002, 43) / 10f).takeIf { it in -50f..200f } else null,
+                torqueNm = getInt16le(e002, 8) / 10f,
+                dcLinkVoltageV = null,
+                dcLinkCurrentA = null,
+                phaseCurrentA = null
+            )
+        }
+
         val d = udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 12) {
             Timber.d("Motor response too short: %d bytes", d.size)
@@ -91,7 +156,8 @@ object VehicleParsers {
         val humidityPct: Int?,              // byte 25 (valid 1–99)
         val ventAirTempC: Float?,           // byte 27 ÷ 2 − 40
         val ventLegsTempC: Float?,          // byte 28 ÷ 2 − 40
-        val compressorInletTempC: Float?    // byte 29 (signed) − 40
+        val compressorInletTempC: Float?,   // byte 29 (signed) − 40
+        val vehicleSpeedKmh: Float? = null  // byte 29 (`bix 232`, IONIQ5_VSS, 0..250 km/h)
     )
 
     fun parseHvac(raw: String?): HvacData? {
@@ -100,7 +166,7 @@ object VehicleParsers {
             Timber.d("HVAC response too short: %d bytes", d.size)
             return null
         }
-        fun offsetTemp(i: Int) = d[i] / 2f - 40f
+        fun offsetTemp(i: Int) = (d[i] / 2f - 40f).takeIf { d[i] != 0xFF }
         return HvacData(
             compressorRpm = getUint16(d, 3),
             cabinTempC = offsetTemp(5),
@@ -114,7 +180,8 @@ object VehicleParsers {
             humidityPct = d[25].takeIf { it in 1..99 },
             ventAirTempC = offsetTemp(27),
             ventLegsTempC = offsetTemp(28),
-            compressorInletTempC = getSignedByte(d, 29) - 40f
+            compressorInletTempC = getSignedByte(d, 29) - 40f,
+            vehicleSpeedKmh = d[29].takeIf { it in 0..250 }?.toFloat()
         )
     }
 
@@ -147,7 +214,7 @@ object VehicleParsers {
         }
         return ClusterData(
             displaySpeedKmh = getUint16(d, 1) / 100f,
-            displayedSoc = d[5] / 2f,
+            displayedSoc = d[5].takeIf { it in 0..210 }?.let { it / 2f },
             odometerKm = effectiveOdoKm,
             odometerMiles = miles,
             rangeKm = rangeCandidate
@@ -228,7 +295,7 @@ object VehicleParsers {
         )
     }
 
-    // ---- ESC dynamics (DID 0101 @ 730) — LITTLE-ENDIAN u16 ----
+    // ---- ESC dynamics (DID F010 @ 730) — LITTLE-ENDIAN u16 ----
 
     data class EscData(
         val wheelFrKmh: Float?,         // bytes 4-5 ÷ 32
@@ -241,7 +308,7 @@ object VehicleParsers {
     )
 
     fun parseEsc(raw: String?): EscData? {
-        val d = udsData(raw, expectedDid = 0x0101) ?: return null
+        val d = udsData(raw, expectedDid = 0xF010) ?: udsData(raw, expectedDid = 0x0101) ?: return null
         if (d.size < 18) {
             Timber.d("ESC response too short: %d bytes", d.size)
             return null
